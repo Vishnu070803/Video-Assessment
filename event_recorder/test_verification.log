@@ -1,0 +1,42 @@
+Event Recorder | src=rtsp://127.0.0.1:8599/none | out=./test_clips | pre=5s post=10s (policy=EXTEND)
+Commands (press key + Enter): [e]=Trigger  [s]=Status  [q]=Quit
+[EVENT] REJECTED: source unavailable or no keyframes buffered yet.
+[APP] Shutting down (user_quit)...
+[APP] Exited cleanly.
+Event Recorder | src=rtsp://127.0.0.1:8554/cam | out=./test_clips | pre=5s post=10s (policy=EXTEND)
+Commands (press key + Enter): [e]=Trigger  [s]=Status  [q]=Quit
+[CAPTURE] Linked RTSP H.264 video pad.
+[CAPTURE] Stream active.
+[EVENT #1] Triggered! Buffered=2.57s -> recording (watchdog=10s)
+[EVENT] Finalizing clip (reason=watchdog_10s)...
+
+[SAVED] ./test_clips/event_001_20261120_150936.mp4 (events=1, dur=12.57s, frames=378, reason=watchdog_10s)
+  Window : 2026-11-20T15:09:33.481 -> 2026-11-20T15:09:46.054
+  Timing : pre=2.57s (shortfall=2.43s) | post=10.00s (shortfall=0.00s)
+
+[STATUS] source=UP | state=0 | buffered=5.37s (6 GOPs, 1.33 MB)
+[EVENT #2] Triggered! Buffered=5.87s -> recording (watchdog=10s)
+[EVENT] Finalizing clip (reason=watchdog_10s)...
+
+[SAVED] ./test_clips/event_002_20261120_150948.mp4 (events=1, dur=15.90s, frames=478, reason=watchdog_10s)
+  Window : 2026-11-20T15:09:42.657 -> 2026-11-20T15:09:58.543
+  Timing : pre=5.87s (shortfall=0.00s) | post=10.03s (shortfall=0.00s)
+
+[EVENT #3] Triggered! Buffered=5.93s -> recording (watchdog=10s)
+[EVENT #4] Overlap -> EXTENDED watchdog by 10s.
+[EVENT] Finalizing clip (reason=watchdog_10s)...
+
+[SAVED] ./test_clips/event_003_20261120_151000.mp4 (events=2, dur=19.90s, frames=598, reason=watchdog_10s)
+  Window : 2026-11-20T15:09:54.653 -> 2026-11-20T15:10:14.542
+  Timing : pre=5.93s (shortfall=0.00s) | post=10.00s (shortfall=0.00s)
+
+[EVENT #5] Triggered! Buffered=5.90s -> recording (watchdog=10s)
+[CAPTURE] Source lost (upstream_eos).
+[EVENT] Finalizing clip (reason=upstream_eos)...
+
+[SAVED] ./test_clips/event_005_20261120_151016.mp4 (events=1, dur=9.97s, frames=300, reason=upstream_eos)
+  Window : 2026-11-20T15:10:10.643 -> 2026-11-20T15:10:20.596
+  Timing : pre=5.90s (shortfall=0.00s) | post=4.07s (shortfall=5.93s)
+
+[APP] Shutting down (user_quit)...
+[APP] Exited cleanly.

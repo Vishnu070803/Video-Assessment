@@ -1,0 +1,35 @@
+[receiver] READY port=5000 loss=0.000 backlog_ms=45.0 fix=0
+[receiver t=01s] rx_fps= 12.0 disp_fps=  5.7 delay=  234.8ms (max   356.0ms) q= 11 q_drop=   0 rtp_in=246 sim_drop=0 jb_lost=0
+[receiver t=02s] rx_fps= 30.0 disp_fps= 17.0 delay=  590.3ms (max   818.2ms) q= 24 q_drop=   0 rtp_in=538 sim_drop=0 jb_lost=0
+[receiver t=03s] rx_fps= 29.0 disp_fps= 17.0 delay= 1019.2ms (max  1210.1ms) q= 36 q_drop=   0 rtp_in=817 sim_drop=0 jb_lost=0
+[receiver t=04s] rx_fps= 31.0 disp_fps= 17.0 delay= 1453.0ms (max  1673.6ms) q= 50 q_drop=   0 rtp_in=1099 sim_drop=0 jb_lost=0
+[receiver t=05s] rx_fps= 30.0 disp_fps= 17.0 delay= 1901.9ms (max  2106.5ms) q= 63 q_drop=   0 rtp_in=1361 sim_drop=0 jb_lost=0
+[receiver t=06s] rx_fps= 30.0 disp_fps= 17.0 delay= 2353.0ms (max  2552.2ms) q= 76 q_drop=   0 rtp_in=1652 sim_drop=0 jb_lost=0
+[receiver t=07s] rx_fps= 30.0 disp_fps= 17.0 delay= 2810.9ms (max  3003.5ms) q= 89 q_drop=   0 rtp_in=1935 sim_drop=0 jb_lost=0
+[receiver t=08s] rx_fps= 30.0 disp_fps= 16.0 delay= 3234.5ms (max  3434.1ms) q=103 q_drop=   0 rtp_in=2224 sim_drop=0 jb_lost=0
+[receiver t=09s] rx_fps= 29.0 disp_fps= 17.0 delay= 3688.1ms (max  3899.4ms) q=115 q_drop=   0 rtp_in=2490 sim_drop=0 jb_lost=0
+[receiver t=10s] rx_fps= 31.0 disp_fps= 16.0 delay= 4146.1ms (max  4370.7ms) q=130 q_drop=   0 rtp_in=2770 sim_drop=0 jb_lost=0
+[receiver t=11s] rx_fps= 30.0 disp_fps= 16.0 delay= 4610.8ms (max  4809.3ms) q=144 q_drop=   0 rtp_in=3062 sim_drop=0 jb_lost=0
+[receiver t=12s] rx_fps= 30.0 disp_fps= 19.0 delay= 5013.1ms (max  5200.4ms) q=155 q_drop=   0 rtp_in=3344 sim_drop=0 jb_lost=0
+[receiver t=13s] rx_fps= 29.0 disp_fps= 16.0 delay= 5423.9ms (max  5621.0ms) q=168 q_drop=   0 rtp_in=3620 sim_drop=0 jb_lost=0
+[receiver t=14s] rx_fps= 31.0 disp_fps= 17.0 delay= 5859.7ms (max  6073.0ms) q=182 q_drop=   0 rtp_in=3907 sim_drop=0 jb_lost=0
+[receiver t=15s] rx_fps= 30.0 disp_fps= 16.0 delay= 6311.4ms (max  6526.8ms) q=196 q_drop=   0 rtp_in=4183 sim_drop=0 jb_lost=0
+[receiver t=16s] rx_fps= 30.0 disp_fps= 17.0 delay= 6762.6ms (max  6976.1ms) q=209 q_drop=   0 rtp_in=4462 sim_drop=0 jb_lost=0
+[receiver t=17s] rx_fps= 30.0 disp_fps= 16.0 delay= 7215.5ms (max  7439.7ms) q=223 q_drop=   0 rtp_in=4730 sim_drop=0 jb_lost=0
+[receiver t=18s] rx_fps= 30.0 disp_fps= 17.0 delay= 7657.7ms (max  7879.8ms) q=236 q_drop=   0 rtp_in=5011 sim_drop=0 jb_lost=0
+[receiver t=19s] rx_fps= 30.0 disp_fps= 17.0 delay= 8104.1ms (max  8310.3ms) q=249 q_drop=   0 rtp_in=5289 sim_drop=0 jb_lost=0
+[receiver t=20s] rx_fps= 30.0 disp_fps= 16.0 delay= 8557.4ms (max  8777.1ms) q=263 q_drop=   0 rtp_in=5584 sim_drop=0 jb_lost=0
+[receiver t=21s] rx_fps= 30.0 disp_fps= 16.0 delay= 9021.0ms (max  9219.2ms) q=277 q_drop=   0 rtp_in=5851 sim_drop=0 jb_lost=0
+[receiver t=22s] rx_fps= 30.0 disp_fps= 17.0 delay= 9469.3ms (max  9665.8ms) q=290 q_drop=   0 rtp_in=6132 sim_drop=0 jb_lost=0
+[receiver t=23s] rx_fps= 30.0 disp_fps= 18.0 delay= 9868.3ms (max 10096.6ms) q=302 q_drop=   0 rtp_in=6407 sim_drop=0 jb_lost=0
+[receiver t=24s] rx_fps= 30.0 disp_fps= 16.0 delay=10338.7ms (max 10543.8ms) q=316 q_drop=   0 rtp_in=6689 sim_drop=0 jb_lost=0
+[receiver t=25s] rx_fps= 30.0 disp_fps= 16.0 delay=10787.9ms (max 11012.0ms) q=330 q_drop=   0 rtp_in=6965 sim_drop=0 jb_lost=0
+[receiver t=26s] rx_fps= 30.0 disp_fps= 16.0 delay=11263.2ms (max 11458.4ms) q=344 q_drop=   0 rtp_in=7260 sim_drop=0 jb_lost=0
+[receiver t=27s] rx_fps= 30.0 disp_fps= 16.0 delay=11716.8ms (max 11932.2ms) q=358 q_drop=   0 rtp_in=7534 sim_drop=0 jb_lost=0
+[receiver t=28s] rx_fps= 30.0 disp_fps= 16.0 delay=12171.6ms (max 12399.5ms) q=372 q_drop=   0 rtp_in=7806 sim_drop=0 jb_lost=0
+[receiver t=29s] rx_fps= 30.0 disp_fps= 16.0 delay=12662.1ms (max 12901.6ms) q=386 q_drop=   0 rtp_in=8069 sim_drop=0 jb_lost=0
+[receiver t=30s] rx_fps= 30.0 disp_fps= 16.0 delay=13121.8ms (max 13326.8ms) q=400 q_drop=   0 rtp_in=8349 sim_drop=0 jb_lost=0
+[receiver t=31s] rx_fps= 30.0 disp_fps= 17.0 delay=13574.5ms (max 13787.1ms) q=413 q_drop=   0 rtp_in=8640 sim_drop=0 jb_lost=0
+[receiver t=32s] rx_fps=  0.0 disp_fps= 17.0 delay=14017.9ms (max 14212.8ms) q=396 q_drop=   0 rtp_in=8640 sim_drop=0 jb_lost=0
+[receiver t=33s] rx_fps=  0.0 disp_fps= 18.0 delay=14411.4ms (max 14597.5ms) q=378 q_drop=   0 rtp_in=8640 sim_drop=0 jb_lost=0
+[receiver] SUMMARY rx_frames=923 disp_frames=544 avg_delay_ms=7300.8 max_delay_ms=14597.5 max_q=413 q_drop=0 rtp_in=8640 sim_drop=0 jb_lost=0 clean_idrs=6 recoveries=0 avg_rec_s=0.00 max_rec_s=0.00

@@ -1,0 +1,4 @@
+2026/11/20 15:09:29 INF MediaMTX v1.21.1, linux, amd64
+2026/11/20 15:09:29 INF configuration loaded from /home/svishnu/Assessment/event_recorder/.mediamtx.yml
+2026/11/20 15:09:29 ERR listen udp :8000: bind: address already in use
+2026/11/20 15:09:29 INF waiting for running hooks
