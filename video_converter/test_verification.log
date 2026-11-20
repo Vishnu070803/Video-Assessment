@@ -1,0 +1,193 @@
+=== Preparing Test Inputs from ../3545482-uhd_3840_2160_30fps.mp4 ===
+
+=== [TEST 1] Error Handling (expect non-zero exit codes) ===
+[ERROR] Input file not found or unreadable: ./test_inputs/does_not_exist.mp4
+  missing file exit=1
+[ERROR] Unsupported or unreadable media (Could not determine type of stream.)
+  unsupported file exit=1
+[ERROR] Invalid resolution 'badres' (expected WxH with W,H >= 16, e.g. 1280x720).
+  bad resolution exit=1
+
+=== [TEST 2] Real 4K UHD MP4 (3840x2160) -> 1280x720 & 640x480 ===
+[INFO] Input   : ../3545482-uhd_3840_2160_30fps.mp4 (3840x2160, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_4k_to_720p.mp4 (box=1280x720 -> fit=1280x720, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]   2.8% (0.37s / 13.31s)   [PROGRESS]   7.3% (0.97s / 13.31s)   [PROGRESS]   9.5% (1.27s / 13.31s)   [PROGRESS]  18.8% (2.50s / 13.31s)   [PROGRESS]  28.1% (3.74s / 13.31s)   [PROGRESS]  38.9% (5.17s / 13.31s)   [PROGRESS]  47.9% (6.37s / 13.31s)   [PROGRESS]  56.6% (7.54s / 13.31s)   [PROGRESS]  67.2% (8.94s / 13.31s)   [PROGRESS]  77.0% (10.24s / 13.31s)   [PROGRESS]  96.5% (12.85s / 13.31s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 15.79s -> ./test_outputs/out_4k_to_720p.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 3840x2160 |  29.97 fps |  13.31s |  36140.8 KB
+  Output  | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |  13.31s |   3015.9 KB
+[INFO] Input   : ../3545482-uhd_3840_2160_30fps.mp4 (3840x2160, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_4k_to_640x480.mp4 (box=640x480 -> fit=640x360, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]   4.8% (0.63s / 13.31s)   [PROGRESS]   6.8% (0.90s / 13.31s)   [PROGRESS]   6.8% (0.90s / 13.31s)   [PROGRESS]   6.8% (0.90s / 13.31s)   [PROGRESS]   8.0% (1.07s / 13.31s)   [PROGRESS]   8.0% (1.07s / 13.31s)   [PROGRESS]   8.0% (1.07s / 13.31s)   [PROGRESS]   9.0% (1.20s / 13.31s)   [PROGRESS]   8.3% (1.10s / 13.31s)   [PROGRESS]   9.3% (1.23s / 13.31s)   [PROGRESS]   9.8% (1.30s / 13.31s)   [PROGRESS]  10.3% (1.37s / 13.31s)   [PROGRESS]  12.8% (1.70s / 13.31s)   [PROGRESS]  24.3% (3.24s / 13.31s)   [PROGRESS]  39.6% (5.27s / 13.31s)   [PROGRESS]  54.6% (7.27s / 13.31s)   [PROGRESS]  69.2% (9.21s / 13.31s)   [PROGRESS]  87.0% (11.58s / 13.31s)   [PROGRESS]  99.9% (13.31s / 13.31s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 17.19s -> ./test_outputs/out_4k_to_640x480.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 3840x2160 |  29.97 fps |  13.31s |  36140.8 KB
+  Output  | video/x-h264 | audio/mpeg |  640x360  |  29.97 fps |  13.31s |   2414.9 KB
+
+=== [TEST 3] WebM (VP8 640x480 4:3 + Opus) -> MP4 fit inside 1280x720 ===
+[INFO] Input   : ./test_inputs/input_audio_4x3.webm (640x480, video/x-vp8, audio=audio/x-opus)
+[INFO] Target  : ./test_outputs/out_audio_4x3.mp4 (box=1280x720 -> fit=960x720, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]  44.0% (2.20s / 5.01s)   [PROGRESS]  99.9% (5.01s / 5.01s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 1.75s -> ./test_outputs/out_audio_4x3.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-vp8  | audio/x-opus |  640x480  |  29.97 fps |   5.01s |    556.2 KB
+  Output  | video/x-h264 | audio/mpeg |  960x720  |  29.97 fps |   5.02s |    940.0 KB
+
+=== [TEST 4] AVI (MPEG-4 854x480 16:9, NO audio) -> MP4 fit inside 640x480 ===
+[INFO] Input   : ./test_inputs/input_silent_16x9.avi (854x480, video/mpeg, audio=none)
+[INFO] Target  : ./test_outputs/out_silent_16x9.mp4 (box=640x480 -> fit=640x360, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]   4.7% (0.23s / 5.00s)   [PROGRESS]  10.7% (0.53s / 5.00s)   [PROGRESS]  10.7% (0.53s / 5.00s)   [PROGRESS]  10.7% (0.53s / 5.00s)   [PROGRESS]  34.7% (1.74s / 5.00s)   [PROGRESS]  40.0% (2.00s / 5.00s)   [PROGRESS]  49.3% (2.47s / 5.00s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 4.44s -> ./test_outputs/out_silent_16x9.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/mpeg   | none       |  854x480  |  29.97 fps |   5.00s |   2777.2 KB
+  Output  | video/x-h264 | none       |  640x360  |  29.97 fps |   5.00s |    608.5 KB
+
+=== [TEST 5] Quality Comparison (low / medium / high) ===
+[INFO] Input   : ./test_inputs/input_h264_aac.mp4 (1280x720, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_q_low.mp4 (box=640x480 -> fit=640x360, mode=re-encode, quality=low/CRF28)
+[PROGRESS]  25.3% (1.27s / 5.00s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 3.54s -> ./test_outputs/out_q_low.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.00s |   2830.8 KB
+  Output  | video/x-h264 | audio/mpeg |  640x360  |  29.97 fps |   5.01s |    398.5 KB
+[INFO] Input   : ./test_inputs/input_h264_aac.mp4 (1280x720, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_q_medium.mp4 (box=640x480 -> fit=640x360, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]   8.0% (0.40s / 5.00s)   [PROGRESS]  12.0% (0.60s / 5.00s)   [PROGRESS]  26.0% (1.30s / 5.00s)   [PROGRESS]  27.3% (1.37s / 5.00s)   [PROGRESS]  37.3% (1.87s / 5.00s)   [PROGRESS]  52.7% (2.64s / 5.00s)   [PROGRESS]  99.3% (4.97s / 5.00s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 5.10s -> ./test_outputs/out_q_medium.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.00s |   2830.8 KB
+  Output  | video/x-h264 | audio/mpeg |  640x360  |  29.97 fps |   5.01s |    714.3 KB
+[INFO] Input   : ./test_inputs/input_h264_aac.mp4 (1280x720, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_q_high.mp4 (box=640x480 -> fit=640x360, mode=re-encode, quality=high/CRF18)
+[PROGRESS]  24.7% (1.23s / 5.00s)   [PROGRESS]  36.7% (1.84s / 5.00s)   [PROGRESS]  42.7% (2.14s / 5.00s)   [PROGRESS]  46.7% (2.34s / 5.00s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 4.37s -> ./test_outputs/out_q_high.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.00s |   2830.8 KB
+  Output  | video/x-h264 | audio/mpeg |  640x360  |  29.97 fps |   5.01s |   1117.0 KB
+
+=== [TEST 6] Stream Copy (--copy) on 4K/720p MP4 vs oversized/MKV fallback ===
+[MODE] Stream copy enabled: eligible (H.264 + AAC, fits inside 3840x2160)
+[INFO] Input   : ../3545482-uhd_3840_2160_30fps.mp4 (3840x2160, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_4k_copy.mp4 (box=3840x2160 -> fit=3840x2160, mode=stream-copy, quality=medium/CRF23)
+[PROGRESS]  10.8% (1.43s / 13.31s)   [PROGRESS]  24.8% (3.30s / 13.31s)   [PROGRESS]  33.8% (4.50s / 13.31s)   [PROGRESS]  47.1% (6.27s / 13.31s)   [PROGRESS]  72.4% (9.64s / 13.31s)   [PROGRESS]  92.7% (12.35s / 13.31s)   [PROGRESS]  99.8% (13.28s / 13.31s)   [PROGRESS]  99.8% (13.28s / 13.31s)   [PROGRESS]  99.8% (13.28s / 13.31s)   [PROGRESS]  99.8% (13.28s / 13.31s)   [PROGRESS]  99.8% (13.28s / 13.31s)   [PROGRESS]  99.8% (13.28s / 13.31s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 6.19s -> ./test_outputs/out_4k_copy.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 3840x2160 |  29.97 fps |  13.31s |  36140.8 KB
+  Output  | video/x-h264 | audio/mpeg | 3840x2160 |  29.97 fps |  13.31s |  36141.5 KB
+[MODE] Stream copy skipped (input 3840x2160 exceeds target 1280x720) -> re-encoding.
+[INFO] Input   : ../3545482-uhd_3840_2160_30fps.mp4 (3840x2160, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_4k_copy_fallback.mp4 (box=1280x720 -> fit=1280x720, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]   2.3% (0.30s / 13.31s)   [PROGRESS]   2.0% (0.27s / 13.31s)   [PROGRESS]   2.0% (0.27s / 13.31s)   [PROGRESS]   3.5% (0.47s / 13.31s)   [PROGRESS]   8.5% (1.13s / 13.31s)   [PROGRESS]  11.3% (1.50s / 13.31s)   [PROGRESS]  11.8% (1.57s / 13.31s)   [PROGRESS]  19.6% (2.60s / 13.31s)   [PROGRESS]  29.8% (3.97s / 13.31s)   [PROGRESS]  39.9% (5.31s / 13.31s)   [PROGRESS]  48.1% (6.41s / 13.31s)   [PROGRESS]  58.7% (7.81s / 13.31s)   [PROGRESS]  68.2% (9.08s / 13.31s)   [PROGRESS]  77.0% (10.24s / 13.31s)   [PROGRESS]  97.5% (12.98s / 13.31s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 11.79s -> ./test_outputs/out_4k_copy_fallback.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 3840x2160 |  29.97 fps |  13.31s |  36140.8 KB
+  Output  | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |  13.31s |   3018.6 KB
+[MODE] Stream copy enabled: eligible (H.264 + AAC, fits inside 1280x720)
+[INFO] Input   : ./test_inputs/input_h264_aac.mp4 (1280x720, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_copy.mp4 (box=1280x720 -> fit=1280x720, mode=stream-copy, quality=medium/CRF23)
+[PROGRESS] 100.0% (completed)               
+[DONE] Converted in 0.30s -> ./test_outputs/out_copy.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.00s |   2830.8 KB
+  Output  | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.00s |   2829.0 KB
+[MODE] Stream copy skipped (container video/x-matroska lacks explicit DTS for safe MP4 remux) -> re-encoding.
+[INFO] Input   : ./test_inputs/input_h264_aac.mkv (1280x720, video/x-h264, audio=audio/mpeg)
+[INFO] Target  : ./test_outputs/out_mkv_fallback.mp4 (box=1280x720 -> fit=1280x720, mode=re-encode, quality=medium/CRF23)
+[PROGRESS]  19.0% (0.96s / 5.03s)   [PROGRESS]  29.6% (1.49s / 5.03s)   [PROGRESS]  41.6% (2.09s / 5.03s)   [PROGRESS]  70.8% (3.56s / 5.03s)   [PROGRESS] 100.0% (completed)               
+[DONE] Converted in 3.06s -> ./test_outputs/out_mkv_fallback.mp4
+  Stream  | Video Codec  | Audio      | Resolution | Frame Rate | Dur     | Size
+  --------+--------------+------------+------------+------------+---------+-----------
+  Input   | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.03s |   2827.7 KB
+  Output  | video/x-h264 | audio/mpeg | 1280x720  |  29.97 fps |   5.06s |   1149.5 KB
+
+=== [TEST 7] FFPROBE Verification (H.264, yuv420p, AAC, moov faststart) ===
+--- ./test_outputs/out_4k_to_720p.mp4 ---
+codec_name=h264
+profile=Main
+codec_type=video
+width=1280
+height=720
+pix_fmt=yuv420p
+r_frame_rate=30000/1001
+codec_name=aac
+profile=LC
+codec_type=audio
+sample_rate=48000
+r_frame_rate=0/0
+format_name=mov,mp4,m4a,3gp,3g2,mj2
+duration=13.313300
+size=3088269
+faststart_check: moov@36, mdat@10020 -> PASS (moov before mdat)
+--- ./test_outputs/out_audio_4x3.mp4 ---
+codec_name=h264
+profile=Main
+codec_type=video
+width=960
+height=720
+pix_fmt=yuv420p
+r_frame_rate=30000/1001
+codec_name=aac
+profile=LC
+codec_type=audio
+sample_rate=48000
+r_frame_rate=0/0
+format_name=mov,mp4,m4a,3gp,3g2,mj2
+duration=5.022333
+size=962513
+faststart_check: moov@36, mdat@6055 -> PASS (moov before mdat)
+--- ./test_outputs/out_silent_16x9.mp4 ---
+codec_name=h264
+profile=Main
+codec_type=video
+width=640
+height=360
+pix_fmt=yuv420p
+r_frame_rate=30000/1001
+format_name=mov,mp4,m4a,3gp,3g2,mj2
+duration=5.005000
+size=623116
+faststart_check: moov@36, mdat@3484 -> PASS (moov before mdat)
+--- ./test_outputs/out_4k_copy.mp4 ---
+codec_name=h264
+profile=High
+codec_type=video
+width=3840
+height=2160
+pix_fmt=yuv420p
+r_frame_rate=30000/1001
+codec_name=aac
+profile=LC
+codec_type=audio
+sample_rate=48000
+r_frame_rate=0/0
+format_name=mov,mp4,m4a,3gp,3g2,mj2
+duration=13.313300
+size=37008941
+faststart_check: moov@36, mdat@9914 -> PASS (moov before mdat)
+--- ./test_outputs/out_copy.mp4 ---
+codec_name=h264
+profile=High
+codec_type=video
+width=1280
+height=720
+pix_fmt=yuv420p
+r_frame_rate=30000/1001
+codec_name=aac
+profile=LC
+codec_type=audio
+sample_rate=48000
+r_frame_rate=0/0
+format_name=mov,mp4,m4a,3gp,3g2,mj2
+duration=5.005000
+size=2896922
+faststart_check: moov@36, mdat@5119 -> PASS (moov before mdat)

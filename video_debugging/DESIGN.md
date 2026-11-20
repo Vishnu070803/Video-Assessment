@@ -1,121 +1,119 @@
-# Video Corruption and Delay Notes
+# Video corruption and delay notes
 
-## 1. Initial Analysis
+## 1. The two failure cases
 
-The stream has two separate issues: sometimes frames turn blocky or incomplete, and other times the video is clear but several seconds behind. I do not assume they come from the same root cause. When video is clear and late, packets are arriving fine and getting queued somewhere. When frames are blocky, data is getting lost or decoded with the wrong parameters.
+The stream shows two different problems: frames sometimes look blocky or half-drawn, and at other times the picture is clear but several seconds behind live. They usually have different causes, so they should be checked separately.
 
-### Why frames can look blocky or incomplete
+### Blocky or broken frames
 
-- IDR or P frame packets getting lost on the network. With H.264 over UDP there are no retransmits, and P frames depend on earlier frames. Losing even one UDP packet inside an IDR or P frame corrupts that frame and the error carries forward until the next clean IDR.
-- Higher bitrates split each frame into more UDP packets. That makes large bursts (especially on IDR frames) more likely to overflow buffers and increases the chance that at least one packet of a frame goes missing. IP fragmentation (UDP payloads larger than the path MTU, usually ~1472 bytes) also makes this worse because losing one fragment drops the whole datagram.
-- Drops on the sender side before the packets even hit the network. For example, if someone puts a leaky `queue` between the encoder and `rtph264pay`, backpressure causes it to drop encoded IDR or P frames blindly, which breaks the reference chain for everything after it.
-- Receiver decode or render limits getting crossed at higher resolution or bitrate. Slow decoding on its own causes lag, not blockiness, but if backpressure stalls the thread reading from `udpsrc`, the OS UDP receive buffer (`SO_RCVBUF`) fills up and starts dropping packets before the decoder sees them.
-- Long keyframe intervals (GOP). A long GOP does not cause packet loss, but it keeps corruption visible for seconds while the decoder waits for the next IDR.
+When frames turn blocky or distorted, the main suspects are lost packets, broken H.264 parameters, or buffer layout mismatches.
 
-**Two real-world cases we have actually seen and fixed in GStreamer pipelines:**
+- UDP packet loss: H.264 frames are split across multiple RTP packets. UDP does not resend missing packets, so losing even one packet breaks that frame. If the lost packet belonged to an IDR or a reference P-frame, every frame after it stays broken until the next clean IDR arrives.
+- High bitrate and IP fragmentation: Higher bitrates pack more UDP packets into each frame, especially on large IDR frames. Larger bursts fill socket buffers faster and raise the chance of a drop. If a UDP packet is larger than the path MTU (about 1472 bytes), IP splits it into fragments, and losing one fragment drops the whole datagram.
+- Drops on the sender: Putting a leaky `queue` between the encoder and `rtph264pay` lets backpressure drop encoded frames blindly. Dropping a keyframe or reference frame breaks decoding for all frames that depend on it.
+- Slow receiver blocking `udpsrc`: Slow decoding on its own causes lag, not blockiness. However, if backpressure stalls the thread reading from `udpsrc`, the OS UDP receive buffer (`SO_RCVBUF`) fills up and drops packets before GStreamer reads them.
+- Long GOP intervals: A long gap between keyframes does not cause packet loss, but it keeps blockiness on screen for seconds while the decoder waits for the next IDR.
 
-1. Stale cached SPS/PPS between `h264parse` and `rtph264pay`: when `h264parse` sits right in front of `rtph264pay`, they can negotiate `stream-format=avc` instead of `byte-stream`. In `avc` mode, `rtph264pay` caches the initial SPS/PPS from caps and does not update them even when updated SPS/PPS arrive in later IDR keyframes (for example, after a hardware VPU reinits mid-stream). It keeps injecting the old cached SPS/PPS and breaks decoding on the receiver. We resolved this by either placing a capsfilter (`video/x-h264,stream-format=byte-stream,alignment=au`) between `h264parse` and `rtph264pay`, or removing/moving `h264parse` (for example placing it before `appsink` instead), so `rtph264pay` works on `byte-stream` and pulls the live SPS/PPS directly from the real video buffer.
-2. Memory stride misalignment between hardware and software elements: using certain combinations of hardware and software GStreamer elements can cause pixel row stride misalignment (hardware DMA buffers with aligned strides read by a software element expecting tightly packed rows). This shows up as blocky frames and noticeably jumping frames even when the network and bitstream are fine. We resolved this by inserting a safe element like `videoconvert` at the boundary or ensuring proper DMA memory alignment on both the sender and receiver hardware elements.
+Two GStreamer issues we have run into before can also cause broken video even with zero packet loss:
 
-### Why the picture can be clear but several seconds behind
+1. Old SPS/PPS cached between `h264parse` and `rtph264pay`: When `h264parse` sits right before `rtph264pay`, they can pick `stream-format=avc` instead of `byte-stream`. In `avc` mode, `rtph264pay` saves the first SPS/PPS from caps and ignores new SPS/PPS sent on later IDR frames (for example after a hardware encoder resets). Sending stale SPS/PPS breaks decoding on the receiver. We fixed this by putting a `video/x-h264,stream-format=byte-stream,alignment=au` capsfilter between `h264parse` and `rtph264pay`, or by moving `h264parse` elsewhere so `rtph264pay` reads live SPS/PPS from `byte-stream` buffers.
+2. Row stride mismatch between hardware and software elements: Hardware DMA buffers often pad each row of pixels to a memory boundary, while software elements expect tightly packed rows. Mixing them without conversion causes blocky or jumping video even when the bitstream is valid. Placing `videoconvert` at the boundary or matching DMA alignment on both sides fixes it.
 
-- Slow application processing on the receiver with an unbounded or large queue. If decoding, OSD drawing, or analytics takes longer than the frame period (33.3 ms for 30 fps) and frames sit in a non-leaky `queue`, nothing gets dropped so the picture stays clean while lag grows every second.
-- Stressed encoder or sender pipeline. If CPU load on the sender slows down encoding while raw frames queue up ahead of the encoder, delay builds on the sender side. Default `x264enc` settings like lookahead (`rc-lookahead`) and B-frames also add buffering unless tuned for low latency (`tune=zerolatency`, `bframes=0`).
-- Fallback to TCP (if RTSP is in the path). If a client silently falls back from UDP to TCP, any lost packet on the network gets requested again and TCP waits for the retransmit. Newer valid frames stack up behind it, so the picture stays clear while delay keeps growing over time.
-- Large static buffers along the path, such as an oversized `SO_RCVBUF` holding seconds of compressed video when the reader is slightly slow, a high `rtpjitterbuffer` `latency` setting, multi-threaded decoder buffering, demuxer pre-buffering, or network bufferbloat.
-- Clock drift between sender and receiver when `sync=true` paces frames on the local clock without dropping late frames or slaving the clock.
+### Clear video falling behind live
 
----
+When the picture stays sharp but drifts behind real time, frames are piling up in a queue instead of being dropped.
 
-## 2. How I Would Isolate the Real Cause
+- Slow receiver work with a large or unbounded queue: If decoding, drawing overlays, or running analytics takes longer than the 33.3 ms frame budget at 30 fps, frames pile up inside any non-leaky `queue`. Nothing is lost, so the image looks clean while delay grows every second.
+- Slow encoding on the sender: Heavy CPU load can slow down encoding so raw frames pile up ahead of the encoder. Default `x264enc` options like lookahead and B-frames also add delay unless turned off with `tune=zerolatency` and `bframes=0`.
+- Falling back to TCP: If an RTSP stream switches from UDP to TCP, lost packets are resent and newer frames wait behind them. The picture stays clean, while delay climbs.
+- Oversized buffers along the path: A huge `SO_RCVBUF`, a high `rtpjitterbuffer` `latency`, multi-threaded decoder queues, demuxer pre-buffering, or network bufferbloat can all hold seconds of video.
+- Clock mismatch: Using `sync=true` without dropping late frames or slaving the clock can also make playback drift behind.
 
-Before changing anything on a live system, I would separate packet loss, decoder issues, and slow app processing with a few targeted checks:
+In short, packet loss usually breaks the picture, while slow processing or large queues usually add delay. Both can happen at once, so each needs its own check.
 
-1. Check for packet loss first:
-   - Look at RTP sequence gaps using `rtpjitterbuffer` stats (`num-lost`, `num-late`) or a quick `tcpdump`/`tshark` capture on the UDP port.
-   - Check H.264 slice headers (`frame_num` increments per reference frame and resets on IDR) to confirm if reference P frames are missing.
-   - Check kernel UDP drop counters on the receiver (`nstat -az UdpInErrors UdpRcvbufErrors` or `netstat -su`). Rising `UdpRcvbufErrors` means the receiver dropped packets locally in the OS socket buffer rather than on the network.
-2. Isolate decoder vs bitstream problems:
-   - Tee the encoded H.264 stream on the sender right before `udpsink` and on the receiver right before the decoder (`rtph264depay ! h264parse`).
-   - Verify the buffer caps (`byte-stream` vs `avc`) and check that SPS/PPS match the active video parameters.
-   - Turn on decoder logs (`GST_DEBUG=libav:4,h264parse:3`). If the sender and receiver bitstreams match (no RTP loss, valid headers) and decode fine in a reference decoder like `ffplay`, yet the app still shows blocky frames, the problem is in the decoder or downstream stride/format conversion.
-3. Isolate slow receiver processing and queueing:
-   - Log frame rate right after decoding (`rx_fps`) and right before display (`disp_fps`). If `rx_fps > disp_fps`, downstream processing is too slow.
-   - Watch `current-level-buffers` on internal `queue` elements and run `GST_TRACERS="latency;stats"` to see which element is holding frames.
-   - Check per-thread CPU (`top -H`) on both sender and receiver, and verify with `ss`/`tcpdump` that the stream is actually still on UDP and did not fall back to TCP.
+## 2. Isolating the cause
 
----
+Before tuning pipeline flags, I would narrow down the problem with three checks.
 
-## 3. Local Reproduction Setup
+### Check for packet loss
 
-The two hardware cases mentioned above (VPU reinit stale SPS/PPS and DMA stride misalignment) require actual VPU/DMA hardware to trigger realistically. For this CPU-only local setup, I stuck to controlled UDP packet loss (for corruption) and a toggleable `cairooverlay` processing stall (for delay) because both are easy to enable/disable and repeat with identical results on any machine. In `src/sender.c`, I still enforce `video/x-h264,stream-format=byte-stream,alignment=au` with `config-interval=-1` between `h264parse` and `rtph264pay` as good practice so SPS/PPS are sent inline with every IDR frame.
+- Read `rtpjitterbuffer` stats (`num-lost`, `num-late`) or run `tcpdump`/`tshark` on the UDP port to look for RTP sequence gaps.
+- Inspect H.264 slice headers (`frame_num` counts up per reference frame and resets at IDR) to see if reference frames are missing.
+- Check OS UDP drop counters on the receiver with `nstat -az UdpInErrors UdpRcvbufErrors` or `netstat -su`. Rising `UdpRcvbufErrors` means the local socket buffer overflowed.
 
-I wrote two small C programs using GStreamer and Cairo (`src/sender.c` and `src/receiver.c`) so everything runs locally on CPU with no extra dependencies:
+### Check the bitstream and decoder
 
-- `udp_sender` reads a 45s 720p@30fps H.264 clip (`assets/sample_source.mp4`), adds a `clockoverlay`, paces frames in real time with `identity sync=true`, encodes with `x264enc tune=zerolatency speed-preset=ultrafast bframes=0`, enforces `video/x-h264,stream-format=byte-stream,alignment=au` with `config-interval=-1`, and sends RTP over UDP to `127.0.0.1:5000`.
-- `udp_receiver` receives UDP/RTP, decodes with `avdec_h264`, passes frames through a `queue` (`proc_q`) into `cairooverlay`, and logs `rx_fps`, `disp_fps`, receiver-side delay (`delay`), queue level, drops, RTP lost count, and IDR recovery time every second.
-- Both faults are toggled from command-line flags on the same binary:
-  - Receiver backlog (`-w 45`): when `-w 0`, the `cairooverlay` draw callback just returns immediately. When `-w 45` is set, it draws a small HUD and holds the callback for 45 ms per frame (longer than the 33.3 ms budget for 30 fps).
-  - Packet loss (`-l 0.02 -s 42`): a pad probe right on `udpsrc` drops 2% of RTP packets using a fixed seed (`42`) after an initial 150-packet warmup so the receiver locks onto the first IDR cleanly before loss begins.
+- Save the H.264 stream on the sender right before `udpsink` and on the receiver right after `rtph264depay ! h264parse`.
+- Compare caps (`byte-stream` vs `avc`) and verify that SPS/PPS match the stream.
+- Turn on decoder logs with `GST_DEBUG=libav:4,h264parse:3`. If both bitstreams match with no RTP loss and play fine in `ffplay`, the bug is in the decoder setup or downstream stride conversion.
 
----
+### Check queues and processing speed
 
-## 4. Experiment Results (Before vs After)
+- Log FPS right after decoding (`rx_fps`) and right before display (`disp_fps`). If `rx_fps` stays higher than `disp_fps`, frames are piling up downstream.
+- Watch `current-level-buffers` on each `queue` and run `GST_TRACERS="latency;stats"` to see which element holds frames.
+- Check per-thread CPU with `top -H` on both machines, and check `ss` or `tcpdump` to make sure the stream is still using UDP rather than TCP.
 
-All runs used the same 720p@30fps clip at 2000 kbps for 30 seconds. Raw CSVs, logs, PNG snapshots, and recorded MP4 clips are in [evidence/](evidence/).
+## 3. Local test setup
 
-| Case | Config | Steady Rx FPS | Steady Disp FPS | Avg Delay (ms) | Max Delay (ms) | Max Queue | Queue Drops | RTP Lost | `libav` Errors | Avg Recovery (s) | Max Recovery (s) |
+The hardware bugs above (encoder reset stale SPS/PPS and DMA stride mismatch) need real VPU/DMA hardware to reproduce properly. For this CPU-only testbed, I built two small C programs (`src/sender.c` and `src/receiver.c`) that use controlled UDP packet loss and a toggleable `cairooverlay` delay so every test repeats cleanly on any Linux machine.
+
+### Sender (`udp_sender`)
+
+`udp_sender` reads a 45s 720p@30fps H.264 clip (`assets/sample_source.mp4`), stamps a `clockoverlay` on each frame, paces output in real time with `identity sync=true`, encodes with `x264enc tune=zerolatency speed-preset=ultrafast bframes=0`, enforces `video/x-h264,stream-format=byte-stream,alignment=au` with `config-interval=-1` so SPS/PPS travel with every IDR, and sends RTP over UDP to `127.0.0.1:5000`.
+
+### Receiver (`udp_receiver`)
+
+`udp_receiver` reads UDP/RTP packets, decodes with `avdec_h264`, sends decoded frames through a queue (`proc_q`) into `cairooverlay`, and prints `rx_fps`, `disp_fps`, receiver delay, queue depth, queue drops, RTP loss, and IDR recovery time once per second.
+
+Both faults are controlled by flags on `udp_receiver`:
+- Backlog (`-w 45`): With `-w 0`, the `cairooverlay` callback returns right away. With `-w 45`, it draws a small text box and sleeps to hold each frame for 45 ms, exceeding the 33.3 ms budget for 30 fps.
+- Packet loss (`-l 0.02 -s 42`): A pad probe on `udpsrc` drops 2% of RTP packets using seed `42` after letting the first 150 packets through so the decoder locks onto the first IDR before drops start.
+
+## 4. Test results
+
+All six runs used a 45-second 720p@30fps clip built from `../3545482-uhd_3840_2160_30fps.mp4`, sent at 2000 kbps for 30 seconds. Raw logs, CSV files, PNG frames, and recorded MP4s are saved in [evidence/](evidence/).
+
+| Case | Config | Rx Frames | Disp Frames | Avg Delay (ms) | Max Delay (ms) | Max Queue | Queue Drops | RTP Lost | `libav` Errors | Clean IDRs | Avg Recovery (s) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `00_baseline` | No fault, `gop=150` | 28.8 | 28.8 | 18.2 | 135.6 | 0 | 0 | 0 | 0 | — | — |
-| `01_backlog_before` | `45 ms` OSD, unbounded queue | 30.0 | 16.6 | 7300.8 | 14597.5 | 413 | 0 | 0 | 0 | — | — |
-| `02_backlog_after_leaky` | `45 ms` OSD, `leaky=downstream` (`max=2`) | 29.0 | 16.1 | 115.1 | 170.8 | 2 | 411 | 0 | 0 | — | — |
-| `03_backlog_after_optimized` | Optimized callback (`-f optimized`) | 28.8 | 28.8 | 15.7 | 38.8 | 1 | 0 | 0 | 0 | — | — |
-| `04_loss_gop150` | `2%` RTP loss, `gop=150` (5 s IDR) | 30.0 | 30.0 | 18.7 | 117.4 | 1 | 0 | 151 | 94 | 4.88 | 4.93 |
-| `05_loss_gop30` | `2%` RTP loss, `gop=30` (1 s IDR) | 29.0 | 29.1 | 18.2 | 114.7 | 2 | 0 | 152 | 120 | 1.77 | 4.77 |
+| `00_baseline` | No fault, `gop=150` | 759 | 759 | 110.8 | 757.0 | 8 | 0 | 0 | 0 | 5 | - |
+| `01_backlog_before` | `45 ms` OSD, unbounded queue | 768 | 449 | 5510.5 | 11587.9 | 334 | 0 | 0 | 0 | 5 | - |
+| `02_backlog_after_leaky` | `45 ms` OSD, `leaky=downstream` (`max=2`) | 770 | 441 | 113.4 | 147.0 | 2 | 329 | 0 | 0 | 5 | - |
+| `03_backlog_after_optimized` | Optimized callback (`-f optimized`) | 768 | 768 | 13.5 | 28.2 | 1 | 0 | 0 | 0 | 5 | - |
+| `04_loss_gop150` | `2%` RTP loss, `gop=150` (5 s IDR) | 765 | 765 | 96.7 | 496.8 | 14 | 0 | 210 | 142 | 0 | - |
+| `05_loss_gop30` | `2%` RTP loss, `gop=30` (1 s IDR) | 882 | 882 | 49.4 | 316.8 | 6 | 0 | 222 | 180 | 4 | 7.52 |
 
-### Backlog: Delay Over Time (`metrics.csv`)
+### Backlog and rising delay
 
-With the 45 ms `cairooverlay` stall and an unbounded queue (`01_backlog_before`), `libav_errors` stayed `0` (picture stayed clear), `rx_fps` stayed at `30.0`, `disp_fps` dropped to `16.6`, and delay climbed steadily:
+With the 45 ms `cairooverlay` sleep and an unbounded queue (`01_backlog_before`), `libav` errors stayed at `0` and steady `rx_fps` stayed around `30.0`, while `disp_fps` fell to `17.0` and delay grew steadily:
 
-- `t=1s`: `235 ms` (`q=11`)
-- `t=5s`: `1902 ms` (`q=63`)
-- `t=10s`: `4146 ms` (`q=130`)
-- `t=15s`: `6311 ms` (`q=196`)
-- `t=20s`: `8557 ms` (`q=263`)
-- `t=25s`: `10788 ms` (`q=330`)
-- `t=30s`: `13122 ms` (`q=400`, peaking at `14.6 s`)
+| Time | Delay | Queue depth |
+| --- | ---: | ---: |
+| 1 s | 183.2 ms | 8 |
+| 5 s | 1808.9 ms | 60 |
+| 10 s | 4032.9 ms | 126 |
+| 15 s | 6208.3 ms | 192 |
+| 20 s | 8369.1 ms | 255 |
+| 25 s | 10521.9 ms | 321 |
+| 26 s | 10773.7 ms | 334 |
 
-Switching `proc_q` (after `avdec_h264`, on decoded raw frames) to `max-size-buffers=2 leaky=downstream` (`02_backlog_after_leaky`) kept delay flat around `110–117 ms` for the entire run (`411` stale raw frames dropped, `0` decoder errors). Optimizing out the slow callback (`03_backlog_after_optimized`) brought delay back down to `15.7 ms` and restored full display FPS.
+Delay peaked at `11.59 s` (`11587.9 ms` at `t=27s`). Switching `proc_q` (after `avdec_h264`, on raw decoded frames) to `max-size-buffers=2 leaky=downstream` (`02_backlog_after_leaky`) kept delay flat around 110 to 118 ms for the whole run, dropping `329` old raw frames with `0` decoder errors. Removing the slow callback work (`03_backlog_after_optimized`) brought average delay down to `13.5 ms` across all `768` frames.
 
-### Packet Loss: Decoder Errors and Recovery (`GOP 150` vs `GOP 30`)
+### Packet loss and IDR recovery
 
-At 2% RTP drop with `gop=150` (`04_loss_gop150`), `rtpjitterbuffer` reported `151` lost packets and `avdec_h264` logged `94` concealment errors, for example:
+At 2% RTP drop with `gop=150` (`04_loss_gop150`), `rtpjitterbuffer` counted `210` lost packets and `avdec_h264` logged `142` concealment warnings. Because each 5-second IDR spans many RTP packets, none of the IDRs arrived untouched (`clean_idrs=0`) during the 30-second run once loss began, leaving blockiness visible for long stretches while average delay stayed under `97 ms`.
 
-```text
-INFO libav :0:: concealing 880 DC, 880 AC, 880 MV errors in P frame
-```
+Lowering the keyframe interval to `gop=30` (`05_loss_gop30`) under the same 2% drop rate (`222` lost packets) let `4` clean IDRs through after warmup (`3` full recoveries averaging `7.52 s`, `12.89 s` max), with average delay at `49.4 ms`.
 
-Latency stayed flat at `18.7 ms` (so packet loss did not cause lag), while blocky artifacts persisted for an average of `4.88 s` (`4.93 s` max) waiting for a clean IDR (`2` clean IDRs in 30 s).
+Saved images and clips:
+- Clean baseline frame: [frame_0090.png](evidence/00_baseline/snapshots/frame_0090.png)
+- GOP 150 corruption and recovery: [04_loss_gop150/snapshots/](evidence/04_loss_gop150/snapshots/) and [output_gop150.mp4](evidence/04_loss_gop150/output_gop150.mp4)
+- GOP 30 faster recovery: [05_loss_gop30/snapshots/](evidence/05_loss_gop30/snapshots/) and [output_gop30.mp4](evidence/05_loss_gop30/output_gop30.mp4)
 
-Shortening the keyframe interval to `gop=30` (`05_loss_gop30`) under the same 2% drop rate (`152` lost packets) let `13` clean IDRs through and cut average recovery time from `4.88 s` down to `1.77 s` while keeping latency at `18.2 ms`.
+## 5. Conclusions and limits
 
-Visual snapshots and recordings are saved in `evidence/`:
-- Clean baseline: [frame_0090.png](evidence/00_baseline/snapshots/frame_0090.png)
-- Blocky frames under 2% loss and IDR recovery: [04_loss_gop150/snapshots/](evidence/04_loss_gop150/snapshots/) and [output_gop150.mp4](evidence/04_loss_gop150/output_gop150.mp4)
-- Faster recovery with `gop=30`: [05_loss_gop30/snapshots/](evidence/05_loss_gop30/snapshots/) and [output_gop30.mp4](evidence/05_loss_gop30/output_gop30.mp4)
-
----
-
-## 5. Conclusions, Trade-Offs, and Limitations
-
-### What is confirmed vs what is still a hypothesis
-
-- Confirmed locally: a 45 ms per-frame slowdown behind an unbounded queue produces clean video that drifts >14 s behind in 30 s; putting a small `leaky=downstream` queue after decoding caps delay at ~115 ms with no corruption; 2% UDP/RTP loss produces `libav` concealment errors and visible blockiness while latency stays low (~18 ms); shortening GOP from 150 to 30 cuts average recovery time from 4.88 s to 1.77 s.
-- Still hypotheses for the original scenario: without captures and logs from the real setup, we cannot say for sure whether the original corruption came from network drops, `SO_RCVBUF` overflow, stale `avc` SPS/PPS caching, or stride issues, or whether the original lag came from receiver processing, encoder load, oversized buffers, or TCP fallback.
-
-### Trade-offs and limitations
-
-- Leaky queue after the decoder keeps live delay low without corrupting H.264 references, but it trades away display smoothness (16.1 fps instead of 30 fps) whenever processing falls behind. Also, a leaky queue should only be placed on raw frames (before encode or after decode), never on compressed H.264 NALUs.
-- Shorter GOP (`gop=30` vs `gop=150`) recovers much faster from UDP loss, but frequent IDR frames take more bits at the same bitrate and do not stop packets from dropping (`120` vs `94` concealment events because larger IDRs mean slightly more packets can get hit). If an IDR itself loses a packet, recovery still waits for the next clean IDR.
-- Reliable transport (TCP or SRT) avoids blocky frames when packets drop, but retransmissions add delay and can create the exact multi-second lag we want to avoid in live video.
-- Running on localhost (`127.0.0.1`) is great for repeatable tests, but it does not reproduce real Wi-Fi jitter, router bufferbloat, MTU fragmentation drops, or hardware VPU/DMA quirks.
+The local runs show both behaviors clearly:
+- A 45 ms per-frame slowdown behind an unbounded queue keeps the picture clear while pushing playback over 11.5 seconds behind in 27 seconds. A small `leaky=downstream` queue after decoding caps delay around 113 ms at the cost of lower display FPS (~17 fps instead of 30 fps).
+- Leaky queues belong on raw frames (before encode or after decode), never on compressed H.264 frames where dropping a reference frame breaks later frames.
+- A 2% UDP drop rate causes `libav` concealment errors (`142` to `180` warnings) and visible blockiness while keeping queue latency low. Shortening GOP from 150 to 30 increases clean IDR opportunities (`4` clean IDRs vs `0`), though more IDRs take slightly more bits and can still lose packets themselves.
+- Reliable transports like TCP or SRT avoid blockiness on packet loss, but retransmits add delay and can cause the exact multi-second lag we want to avoid in live video.
+- Loopback testing on `127.0.0.1` repeats cleanly, but it does not reproduce real Wi-Fi jitter, router bufferbloat, MTU drops, or hardware VPU/DMA quirks. Finding the exact cause on a live device still requires packet captures, `GST_DEBUG` logs, and queue checks on that system.

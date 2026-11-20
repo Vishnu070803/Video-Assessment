@@ -1,53 +1,76 @@
-# Design Note: Video Conversion Tool
+# Video conversion tool design notes
 
-## 1. Architecture Overview
-The tool is split into three minimal C modules sharing [src/app.h](src/app.h):
+## 1. How the tool is structured
 
-1. **Inspection & Geometry ([src/probe.c](src/probe.c))**
-   - Uses `GstDiscoverer` (`gstreamer-pbutils-1.0`) to inspect container duration, video codec, dimensions, pixel aspect ratio (PAR), frame rate, and audio codec/presence *before* building the pipeline.
-   - Fails fast with clear messages and a non-zero exit code on missing files, non-media files, or audio-only inputs.
-   - Re-runs on the output MP4 after completion to verify playability and print an Input-vs-Output comparison table.
+The codebase is split across three small C modules sharing [src/app.h](src/app.h).
 
-2. **Conversion Pipeline ([src/convert.c](src/convert.c))**
-   - **Re-encode mode**:
-     `filesrc -> decodebin`
-     - Video: `queue -> videoconvert -> videoscale -> video/x-raw,format=I420,width=W,height=H,pixel-aspect-ratio=1/1 -> x264enc (pass=qual, quantizer=CRF) -> video/x-h264,profile=main -> h264parse -> mp4mux.video_0`
-     - Audio *(only added if `in.has_audio`)*: `queue -> audioconvert -> audioresample -> avenc_aac (128 kbps) -> aacparse -> mp4mux.audio_0`
-     - Muxer: `mp4mux faststart=true -> filesink`
-   - **Stream-copy mode (`--copy`, when eligible)**:
-     `filesrc -> parsebin` -> `h264parse` (+ `aacparse` if audio present) -> `mp4mux faststart=true -> filesink`.
-   - **Failure safety**: On pipeline `ERROR` or `SIGINT`/`SIGTERM`, any partial output file is immediately `unlink()`ed so an incomplete MP4 is never reported as a valid output.
+### Input probing and geometry ([src/probe.c](src/probe.c))
 
-## 2. Aspect Ratio, Rounding & Padding Policy
-- **Display Aspect Ratio (DAR)**: Calculated as $\text{DAR} = \frac{W_{\text{in}} \cdot \text{PAR}_{\text{num}}}{H_{\text{in}} \cdot \text{PAR}_{\text{den}}}$, accounting for non-square pixels before normalizing output to square pixels (`pixel-aspect-ratio=1/1`).
-- **Fit Without Stretching**: Compares input DAR against the target box aspect ratio (`max_w / max_h`):
-  - If $\text{DAR} \ge \text{target\_ar}$ (width-limited): sets $W = \text{max\_w}$, $H = \text{round}(\text{max\_w} / \text{DAR})$.
-  - Else (height-limited): sets $H = \text{max\_h}$, $W = \text{round}(\text{max\_h} \cdot \text{DAR})$.
-- **Even-Number Rounding**: H.264 `YUV 4:2:0` (`I420`) subsamples chroma by 2 horizontally and vertically, requiring even dimensions. Target bounds are floored to even (`req & ~1`), and computed dimensions are rounded to the nearest even integer (`(val + 1) & ~1`) clamped within `[2, max]`.
-- **Padding Choice**: **No artificial black-bar letterboxing/pillarboxing** is added; the clip fits strictly inside the requested `WxH` box at its true aspect ratio (e.g., 4:3 `640x480` fitted into `1280x720` produces `960x720`; 16:9 `854x480` fitted into `640x480` produces `640x360`). *(If fixed-canvas letterboxing is ever required, set `videoscale add-borders=true` with `width=req_w,height=req_h` in [src/convert.c](src/convert.c).)*
+Before building a GStreamer pipeline, `probe_file` uses `GstDiscoverer` (`gstreamer-pbutils-1.0`) to read the container type, duration, video codec, width, height, pixel aspect ratio (PAR), frame rate, and audio codec. Missing files, non-media files, and audio-only files fail right away with a clear error message and non-zero exit code. After conversion finishes, `probe_file` runs on the output MP4 to confirm it is readable and print the before/after summary table.
 
-## 3. Browser Playback & A/V Synchronisation
-- **Browser Compatibility**:
-  - Video: `H.264` **Main Profile** + **`YUV 4:2:0` (`I420`)** — avoids 10-bit / 4:4:4 profiles that browsers reject.
-  - Audio: **AAC-LC** (`avenc_aac` + `aacparse`).
-  - Container: **`mp4mux faststart=true`** relocates the `moov` index atom ahead of `mdat` so browsers (Chrome, Firefox, Edge, Safari) can play and seek immediately without downloading the entire file.
-  - Verification: Verified via `ffprobe` codec/profile/`pix_fmt` inspection and binary atom check (`moov` offset `<` `mdat` offset), conforming to Chromium/Chrome & Firefox HTML5 `<video>` H.264+AAC playback specifications.
-- **Audio/Video Sync**: Both branches share `decodebin`'s demuxer timestamps (`PTS`). Dedicated `queue` elements decouple video/audio encoding so neither stream stalls preroll, and `mp4mux` interleaves packets strictly by `PTS`. When an input has no audio, the audio branch is omitted completely so `mp4mux` never stalls waiting for an audio pad.
+### Conversion pipelines ([src/convert.c](src/convert.c))
 
-## 4. When Stream Copying Is Possible vs When Re-encoding Is Required
-- **Stream copy (remuxing without re-encoding)** is valid **only when**:
-  1. The source container preserves explicit **DTS** (`MP4`/`MOV`, `MPEG-TS`, `FLV`) — containers like Matroska (`.mkv`) omit DTS, which can corrupt B-frame timing if remuxed blindly into `mp4mux`,
-  2. The video elementary stream is already **H.264** (`video/x-h264`),
-  3. Its resolution already fits within the requested `WxH` box with even dimensions and square pixels (`PAR 1:1`), AND
-  4. Audio is absent or already **AAC** (`audio/mpeg`, MPEG-2/4).
-  - *Benefit*: Near-instant execution (~10–50x faster than transcoding) with zero generation quality loss.
-- **Re-encoding is required whenever**:
-  - Video codec differs (e.g., VP8, VP9, AV1, HEVC, MPEG-4 Part 2),
-  - Video must be scaled down/normalized (resolution exceeds `WxH`, odd dimensions, non-square PAR, or non-`I420` pixel format),
-  - Audio codec differs (e.g., Opus, Vorbis, PCM, MP3, AC-3), or
-  - User explicitly changes encoding quality/bitrate/profile.
+In re-encode mode, the pipeline runs:
 
-## 5. Assumptions & Limitations
-- Selects the **first** video stream and **first** audio stream; secondary audio tracks and subtitle streams are ignored.
-- Uses software CPU encoding (`x264enc`, `avenc_aac`); hardware encoders (`vaapih264enc`, `nvh264enc`) can be swapped into [src/convert.c](src/convert.c) if GPU acceleration is needed.
-- Stream-copy eligibility checks codec and resolution (`H.264` + `AAC`); exotic H.264 profiles (e.g., 10-bit High 4:4:4) in an input file would require re-encoding rather than `--copy` for universal browser playback.
+```text
+filesrc -> decodebin
+  video -> queue -> videoconvert -> videoscale
+        -> video/x-raw,format=I420,width=W,height=H,pixel-aspect-ratio=1/1
+        -> x264enc (pass=qual, quantizer=CRF) -> video/x-h264,profile=main -> h264parse -> mp4mux.video_0
+  audio -> queue -> audioconvert -> audioresample -> avenc_aac (128 kbps) -> aacparse -> mp4mux.audio_0  (only if has_audio)
+mp4mux faststart=true -> filesink
+```
+
+In stream-copy mode (`--copy`, when eligible), it swaps `decodebin` and the encoders for `filesrc -> parsebin -> h264parse (+ aacparse) -> mp4mux faststart=true -> filesink`.
+
+If a pipeline error or `SIGINT`/`SIGTERM` happens mid-run, `unlink()` deletes the incomplete output file so a broken MP4 is never left behind.
+
+## 2. Scaling, aspect ratio, and even dimensions
+
+### Keeping true proportions
+
+Some inputs have non-square pixels (`PAR != 1:1`), so the display aspect ratio is computed first:
+
+$$\text{DAR} = \frac{W_{\text{in}} \cdot \text{PAR}_{\text{num}}}{H_{\text{in}} \cdot \text{PAR}_{\text{den}}}$$
+
+Comparing `DAR` to the target box ratio (`max_w / max_h`) picks the limiting side:
+- If $\text{DAR} \ge \text{target\_ar}$ (width-limited): $W = \text{max\_w}$ and $H = \text{round}(\text{max\_w} / \text{DAR})$.
+- Otherwise (height-limited): $H = \text{max\_h}$ and $W = \text{round}(\text{max\_h} \cdot \text{DAR})$.
+
+The pipeline sets `pixel-aspect-ratio=1/1` on the scaled output so browsers do not need to stretch non-square pixels.
+
+### Even rounding and no black bars
+
+H.264 YUV 4:2:0 (`I420`) stores chroma at half width and half height, so both dimensions must be even. The target bounds are rounded down to even (`req & ~1`), and the scaled width and height are rounded to the nearest even integer (`(val + 1) & ~1`) clamped inside `[2, max]`.
+
+I chose not to pad outputs with black bars (`letterbox` or `pillarbox`). Instead, the output fits strictly inside the requested `WxH` box at its natural aspect ratio (for example, 4:3 `640x480` in `1280x720` becomes `960x720`, and 16:9 `854x480` in `640x480` becomes `640x360`). Fixed-canvas padding can be enabled if needed by adding `add-borders=true` on `videoscale` with `width=req_w,height=req_h` in [src/convert.c](src/convert.c).
+
+## 3. Browser playback and A/V sync
+
+### Browser compatibility
+
+- Video: H.264 Main profile (`profile=main`) with 8-bit YUV 4:2:0 (`I420`), avoiding 10-bit or 4:4:4 formats that browsers reject.
+- Audio: AAC-LC (`avenc_aac` + `aacparse`).
+- Faststart MP4: `mp4mux faststart=true` writes the `moov` index atom before `mdat` so Chrome, Firefox, Edge, and Safari can start playing and seeking before downloading the entire file.
+
+Every test output was checked with `ffprobe` (`codec_name`, `profile`, `pix_fmt`), a binary header scan confirming `moov` sits ahead of `mdat`, and HTML5 `<video>` playback in Google Chrome 157 (`readyState=4`, `out_4k_to_720p.mp4`, `out_audio_4x3.mp4`, `out_silent_16x9.mp4`, and `out_copy.mp4` all loaded and played with no media errors). Full conversion tables and `ffprobe` checks are saved in [test_verification.log](test_verification.log).
+
+### Keeping audio and video in sync
+
+Both branches keep the demuxer timestamps (`PTS`) from `decodebin`. Placing a `queue` on each branch keeps video and audio encoding from blocking each other during preroll, and `mp4mux` interleaves packets by `PTS`. When an input has no audio track, the audio branch is omitted so `mp4mux` does not hang waiting for an audio pad that never arrives.
+
+## 4. Stream copy vs re-encoding
+
+Remuxing without re-encoding (`--copy`) runs 10 to 50 times faster with zero quality loss, but it is only safe when all four checks pass:
+1. The source container stores explicit `DTS` (`MP4`/`MOV`, `MPEG-TS`, or `FLV`). Matroska (`.mkv`) leaves out `DTS`, which can break B-frame ordering if copied straight into `mp4mux`.
+2. Video is already H.264 (`video/x-h264`).
+3. Input width and height already fit inside `WxH`, are even, and use square pixels (`PAR 1:1`).
+4. Audio is absent or already AAC (`audio/mpeg`, MPEG-2 or MPEG-4).
+
+If any check fails, the tool prints the reason and falls back to re-encoding. Re-encoding is always needed when changing video or audio codecs (such as VP8, Opus, MPEG-4, or Vorbis), scaling down, fixing odd dimensions or non-square PAR, or applying a CRF quality preset.
+
+## 5. Limits
+
+- Multi-track files: Only the first video stream and first audio stream are kept; extra audio tracks and subtitles are ignored.
+- CPU encoding: Uses `x264enc` and `avenc_aac` on CPU; hardware encoders (`vaapih264enc`, `nvh264enc`) can be swapped into [src/convert.c](src/convert.c) if needed.
+- Stream-copy profiles: `--copy` checks codec (`H.264` + `AAC`) and dimensions, so an input encoded in an unsupported H.264 profile (like 10-bit High 4:4:4) would still need re-encoding without `--copy` for browser playback.

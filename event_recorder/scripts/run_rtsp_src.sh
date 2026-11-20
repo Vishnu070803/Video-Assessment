@@ -6,20 +6,22 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REAL_VIDEO="${PROJECT_DIR}/../3545482-uhd_3840_2160_30fps.mp4"
 VIDEO_FILE="${1:-${PROJECT_DIR}/sample_loop.mp4}"
 RTSP_PORT="${2:-8554}"
 STREAM_URL="rtsp://127.0.0.1:${RTSP_PORT}/cam"
 
-# Generate a 15-second synthetic 30fps test video with burnt-in timestamp & frame counter
 if [[ ! -f "${VIDEO_FILE}" ]]; then
-    echo "[RTSP-SRC] Generating sample test video: ${VIDEO_FILE}"
-    ffmpeg -hide_banner -loglevel error -y \
-        -f lavfi -i "testsrc2=size=640x360:rate=30:duration=15" \
-        -c:v libx264 -pix_fmt yuv420p -g 30 -b:v 1500k \
+    if [[ ! -f "${REAL_VIDEO}" ]]; then
+        echo "[RTSP-SRC] Missing input video: ${REAL_VIDEO}" >&2
+        exit 1
+    fi
+    echo "[RTSP-SRC] Preparing 720p loopback clip from ${REAL_VIDEO}: ${VIDEO_FILE}"
+    ffmpeg -hide_banner -loglevel error -y -i "${REAL_VIDEO}" \
+        -vf "scale=1280:720" -r 30 -c:v libx264 -preset fast -pix_fmt yuv420p -g 30 -b:v 2000k -an \
         "${VIDEO_FILE}"
 fi
 
-# Minimal mediamtx config in project temp dir
 MTX_CFG="${PROJECT_DIR}/.mediamtx.yml"
 cat > "${MTX_CFG}" <<EOF
 rtspAddress: :${RTSP_PORT}

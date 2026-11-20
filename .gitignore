@@ -1,0 +1,22 @@
+# Build artifacts
+*.o
+*.d
+event_recorder/event_recorder
+video_converter/video_converter
+video_debugging/udp_sender
+video_debugging/udp_receiver
+
+# Runtime temp files, FIFOs, and certs
+event_recorder/.mediamtx.log
+event_recorder/.rtsp_src.log
+.mediamtx.yml
+.test_cmd_fifo
+auto.crt
+auto.key
+
+# Editor and OS files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1 @@
+{"clip":"./test_clips/event_001_20261120_183851.mp4","reason":"watchdog_10s","start":"2026-11-20T18:38:49.054","end":"2026-11-20T18:39:01.967","dur":13.633,"pre":3.200,"pre_shortfall":1.800,"post":10.433,"post_shortfall":0.000,"events":[{"id":1,"trigger":"2026-11-20T18:38:51.883","start_rel":-3.200,"end_rel":10.433}]}

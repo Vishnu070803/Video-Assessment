@@ -14,7 +14,7 @@ cd "${PROJECT_DIR}"
 
 OUT_DIR="./test_clips"
 LOG_FILE="./test_verification.log"
-FIFO="./.test_cmd_fifo"
+FIFO="/tmp/.event_recorder_test_fifo_$$"
 RTSP_PORT=8554
 
 rm -rf "${OUT_DIR}" "${LOG_FILE}" "${FIFO}"
@@ -36,7 +36,13 @@ echo ""
 echo "=== Starting RTSP Loopback Source ==="
 ./scripts/run_rtsp_src.sh "./sample_loop.mp4" "${RTSP_PORT}" >"./.rtsp_src.log" 2>&1 &
 SRC_PID=$!
-sleep 3
+for _ in $(seq 1 120); do
+    if grep -q "Looping " "./.rtsp_src.log" 2>/dev/null; then
+        break
+    fi
+    sleep 0.25
+done
+sleep 2
 
 echo "=== Starting Event Recorder ==="
 ./event_recorder "rtsp://127.0.0.1:${RTSP_PORT}/cam" "${OUT_DIR}" < "${FIFO}" | tee -a "${LOG_FILE}" &

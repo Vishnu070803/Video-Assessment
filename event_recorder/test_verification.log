@@ -1,42 +1,103 @@
+=== [TEST 1] Source Unavailable Rejection ===
 Event Recorder | src=rtsp://127.0.0.1:8599/none | out=./test_clips | pre=5s post=10s (policy=EXTEND)
 Commands (press key + Enter): [e]=Trigger  [s]=Status  [q]=Quit
 [EVENT] REJECTED: source unavailable or no keyframes buffered yet.
 [APP] Shutting down (user_quit)...
 [APP] Exited cleanly.
+
+=== Starting RTSP Loopback Source ===
+=== Starting Event Recorder ===
 Event Recorder | src=rtsp://127.0.0.1:8554/cam | out=./test_clips | pre=5s post=10s (policy=EXTEND)
 Commands (press key + Enter): [e]=Trigger  [s]=Status  [q]=Quit
 [CAPTURE] Linked RTSP H.264 video pad.
 [CAPTURE] Stream active.
-[EVENT #1] Triggered! Buffered=2.57s -> recording (watchdog=10s)
+
+=== [TEST 2] Early Trigger (<5s history: waiting 2.5s after stream active) ===
+[EVENT #1] Triggered! Buffered=3.20s -> recording (watchdog=10s)
 [EVENT] Finalizing clip (reason=watchdog_10s)...
 
-[SAVED] ./test_clips/event_001_20261120_150936.mp4 (events=1, dur=12.57s, frames=378, reason=watchdog_10s)
-  Window : 2026-11-20T15:09:33.481 -> 2026-11-20T15:09:46.054
-  Timing : pre=2.57s (shortfall=2.43s) | post=10.00s (shortfall=0.00s)
+[SAVED] ./test_clips/event_001_20261120_183851.mp4 (events=1, dur=13.63s, frames=410, reason=watchdog_10s)
+  Window : 2026-11-20T18:38:49.054 -> 2026-11-20T18:39:01.967
+  Timing : pre=3.20s (shortfall=1.80s) | post=10.43s (shortfall=0.00s)
 
-[STATUS] source=UP | state=0 | buffered=5.37s (6 GOPs, 1.33 MB)
-[EVENT #2] Triggered! Buffered=5.87s -> recording (watchdog=10s)
+
+=== [TEST 3] Ordinary Event (full 5-6s pre-event buffer) ===
+[STATUS] source=UP | state=0 | buffered=5.73s (6 GOPs, 1.38 MB)
+[EVENT #2] Triggered! Buffered=5.23s -> recording (watchdog=10s)
 [EVENT] Finalizing clip (reason=watchdog_10s)...
 
-[SAVED] ./test_clips/event_002_20261120_150948.mp4 (events=1, dur=15.90s, frames=478, reason=watchdog_10s)
-  Window : 2026-11-20T15:09:42.657 -> 2026-11-20T15:09:58.543
-  Timing : pre=5.87s (shortfall=0.00s) | post=10.03s (shortfall=0.00s)
+[SAVED] ./test_clips/event_002_20261120_183904.mp4 (events=1, dur=15.23s, frames=458, reason=watchdog_10s)
+  Window : 2026-11-20T18:38:59.208 -> 2026-11-20T18:39:14.388
+  Timing : pre=5.23s (shortfall=0.00s) | post=10.00s (shortfall=0.00s)
 
-[EVENT #3] Triggered! Buffered=5.93s -> recording (watchdog=10s)
+
+=== [TEST 4] Overlapping Events (trigger, wait 4s, trigger again -> extend) ===
+[EVENT #3] Triggered! Buffered=5.23s -> recording (watchdog=10s)
 [EVENT #4] Overlap -> EXTENDED watchdog by 10s.
 [EVENT] Finalizing clip (reason=watchdog_10s)...
 
-[SAVED] ./test_clips/event_003_20261120_151000.mp4 (events=2, dur=19.90s, frames=598, reason=watchdog_10s)
-  Window : 2026-11-20T15:09:54.653 -> 2026-11-20T15:10:14.542
-  Timing : pre=5.93s (shortfall=0.00s) | post=10.00s (shortfall=0.00s)
+[SAVED] ./test_clips/event_003_20261120_183916.mp4 (events=2, dur=19.23s, frames=578, reason=watchdog_10s)
+  Window : 2026-11-20T18:39:11.154 -> 2026-11-20T18:39:30.386
+  Timing : pre=5.23s (shortfall=0.00s) | post=10.00s (shortfall=0.00s)
 
-[EVENT #5] Triggered! Buffered=5.90s -> recording (watchdog=10s)
+
+=== [TEST 5] Source Killed Mid-Recording (trigger, wait 4s, kill RTSP source) ===
+[EVENT #5] Triggered! Buffered=5.33s -> recording (watchdog=10s)
+[VERIFY] Killing RTSP source now...
 [CAPTURE] Source lost (upstream_eos).
 [EVENT] Finalizing clip (reason=upstream_eos)...
 
-[SAVED] ./test_clips/event_005_20261120_151016.mp4 (events=1, dur=9.97s, frames=300, reason=upstream_eos)
-  Window : 2026-11-20T15:10:10.643 -> 2026-11-20T15:10:20.596
-  Timing : pre=5.90s (shortfall=0.00s) | post=4.07s (shortfall=5.93s)
+[SAVED] ./test_clips/event_005_20261120_183932.mp4 (events=1, dur=9.40s, frames=283, reason=upstream_eos)
+  Window : 2026-11-20T18:39:27.047 -> 2026-11-20T18:39:36.439
+  Timing : pre=5.33s (shortfall=0.00s) | post=4.07s (shortfall=5.93s)
 
 [APP] Shutting down (user_quit)...
 [APP] Exited cleanly.
+
+============================================================
+ FFPROBE VERIFICATION OF SAVED CLIPS
+============================================================
+--- Clip: ./test_clips/event_001_20261120_183851.mp4 ---
+codec_name=h264
+width=1280
+height=720
+r_frame_rate=30/1
+start_time=0.000000
+duration=13.666667
+size=3470153
+first_frame(key_frame,pts_time)=1,
+{"clip":"./test_clips/event_001_20261120_183851.mp4","reason":"watchdog_10s","start":"2026-11-20T18:38:49.054","end":"2026-11-20T18:39:01.967","dur":13.633,"pre":3.200,"pre_shortfall":1.800,"post":10.433,"post_shortfall":0.000,"events":[{"id":1,"trigger":"2026-11-20T18:38:51.883","start_rel":-3.200,"end_rel":10.433}]}
+
+--- Clip: ./test_clips/event_002_20261120_183904.mp4 ---
+codec_name=h264
+width=1280
+height=720
+r_frame_rate=30/1
+start_time=0.000000
+duration=15.266667
+size=3839105
+first_frame(key_frame,pts_time)=1
+{"clip":"./test_clips/event_002_20261120_183904.mp4","reason":"watchdog_10s","start":"2026-11-20T18:38:59.208","end":"2026-11-20T18:39:14.388","dur":15.233,"pre":5.233,"pre_shortfall":0.000,"post":10.000,"post_shortfall":0.000,"events":[{"id":2,"trigger":"2026-11-20T18:39:04.393","start_rel":-5.233,"end_rel":10.000}]}
+
+--- Clip: ./test_clips/event_003_20261120_183916.mp4 ---
+codec_name=h264
+width=1280
+height=720
+r_frame_rate=30/1
+start_time=0.000000
+duration=19.266667
+size=4826283
+first_frame(key_frame,pts_time)=1
+{"clip":"./test_clips/event_003_20261120_183916.mp4","reason":"watchdog_10s","start":"2026-11-20T18:39:11.154","end":"2026-11-20T18:39:30.386","dur":19.233,"pre":5.233,"pre_shortfall":0.000,"post":10.000,"post_shortfall":0.000,"events":[{"id":3,"trigger":"2026-11-20T18:39:16.400","start_rel":-5.233,"end_rel":14.000},{"id":4,"trigger":"2026-11-20T18:39:20.405","start_rel":-9.233,"end_rel":10.000}]}
+
+--- Clip: ./test_clips/event_005_20261120_183932.mp4 ---
+codec_name=h264
+width=1280
+height=720
+r_frame_rate=30/1
+start_time=0.000000
+duration=9.433333
+size=2365436
+first_frame(key_frame,pts_time)=1
+{"clip":"./test_clips/event_005_20261120_183932.mp4","reason":"upstream_eos","start":"2026-11-20T18:39:27.047","end":"2026-11-20T18:39:36.439","dur":9.400,"pre":5.333,"pre_shortfall":0.000,"post":4.067,"post_shortfall":5.933,"events":[{"id":5,"trigger":"2026-11-20T18:39:32.409","start_rel":-5.333,"end_rel":4.067}]}
+

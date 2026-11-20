@@ -1,21 +1,26 @@
-# Event-Based Video Recorder (C11 / GStreamer)
+# Event-based video recorder
 
-A minimal, cleanly split C application (`~550` lines total across 5 focused source files + 1 shared header) that continuously reads an RTSP video stream into a bounded GOP-aligned pre-event ring buffer and saves playable `.mp4` clips spanning **~5 seconds before** and **10 seconds after** keyboard-triggered events.
+This C11 tool reads a live RTSP stream into a GOP-aligned ring buffer and saves playable `.mp4` clips covering roughly 5 seconds before and 10 seconds after each keyboard trigger.
 
-## Features
-- **Static Capture Pipeline**: `rtspsrc -> rtph264depay -> h264parse -> avdec_h264 -> videoconvert -> videorate -> x264enc (CBR, 30fps, 1s GOP) -> h264parse -> tee` (`t1`/`t2` fakesinks + `t3` `appsink`).
-- **Bounded GOP Ring Buffer**: Groups encoded H.264 frames into complete GOPs (`GQueue` of `Gop`) so eviction never orphans P-frames and memory stays bounded (~1.5 MB for 6s at 2 Mbps, 32 MB hard cap).
-- **Decoupled Static Recording Pipeline**: Per-clip `appsrc -> h264parse -> mp4mux -> filesink` with PTS/DTS rebased to `00:00.000`, clean `EOS` teardown, and companion `.json` timing metadata.
-- **Overlap Policy (`EXTEND`)**: Re-triggering during an active recording extends the 10-second watchdog from the latest trigger and logs all merged events.
-- **Edge Cases**: Rejects triggers when source is down; saves available `<5s` history with `pre_shortfall`; catches source EOF/error/2.5s heartbeat timeout mid-recording, flushes `EOS` for a playable MP4, and reports `post_shortfall`.
+See [DESIGN.md](DESIGN.md) for the pipeline layout, keyframe and timestamp details, locking, and limits.
+
+## Overview
+
+- Always-on capture pipeline: `rtspsrc -> rtph264depay -> h264parse -> avdec_h264 -> videoconvert -> videorate -> x264enc (CBR, 30fps, 1s GOP) -> h264parse -> tee` (`t1`/`t2` fakesinks and `t3` `appsink`).
+- GOP ring buffer: Stores encoded H.264 frames grouped by GOP (`GQueue` of `Gop`) so old frames are dropped one full GOP at a time rather than leaving broken P-frames behind. Memory stays around ~1.5 MB for 6s at 2 Mbps, with a 32 MB cap.
+- Separate clip pipeline: Each event opens `appsrc -> h264parse -> mp4mux -> filesink`, shifts PTS/DTS so the clip starts at `00:00.000`, sends `EOS` so `mp4mux` writes the `moov` header, and saves a `.json` timing file beside the video.
+- Overlap behavior (`EXTEND`): Pressing `e` while a recording is already running resets the 10-second timer from the new trigger and adds the event to the same clip's `.json` file.
+- Failure handling: Triggers are ignored when the source is down. Triggers within the first 5 seconds save whatever history is buffered and note `pre_shortfall`. If the stream drops mid-recording (bus EOS, bus error, or a 2.5s frame timeout), `EOS` is flushed so the partial MP4 stays playable and `post_shortfall` is reported.
 
 ## Dependencies (Ubuntu Linux)
+
 - `gcc`, `make`, `pkg-config`
 - `gstreamer-1.0` (>= 1.20), `gstreamer-app-1.0`, `glib-2.0`
 - GStreamer plugins: `gst-plugins-base`, `gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly`, `gst-libav`
 - Test tools: `ffmpeg`, `ffprobe`, `mediamtx`
 
-## Build & Run
+## Build and run
+
 ```bash
 make
 
@@ -27,25 +32,30 @@ make
 ```
 
 ### Controls (press key + Enter)
+
 | Key | Action |
 | :--- | :--- |
-| `e` | Trigger event (starts recording or extends active 10s watchdog) |
-| `s` | Print live status (source, state, buffered duration, GOP count, MB) |
-| `q` or `Ctrl+C` | Flush EOS on any active clip and exit cleanly |
+| `e` | Trigger event (starts recording or extends the 10s timer) |
+| `s` | Print live status (source state, buffered seconds, GOP count, MB) |
+| `q` or `Ctrl+C` | Finish any active clip with EOS and exit |
 
-## Automated Verification
+## Automated checks
+
 ```bash
 ./scripts/verify_all.sh
 ```
 
-## Layout
-- [Makefile](Makefile) — Build rule
-- [src/app.h](src/app.h) — Shared `#define` configuration, `App`/`Rec`/`Gop` structs, and module prototypes
-- [src/gop_buffer.c](src/gop_buffer.c) — Bounded GOP-aligned ring buffer
-- [src/recorder.c](src/recorder.c) — Pipeline 2 (`appsrc -> mp4mux`), PTS rebasing, EOS teardown, JSON report
-- [src/events.c](src/events.c) — Trigger state machine, 10s watchdog, overlap extension, and 2.5s heartbeat
-- [src/capture.c](src/capture.c) — Pipeline 1 (`rtspsrc -> x264enc -> tee -> appsink`)
-- [src/main.c](src/main.c) — Keyboard stdin watch, Unix signals, `GMainLoop`, cleanup
-- [scripts/run_rtsp_src.sh](scripts/run_rtsp_src.sh) — `mediamtx` + `ffmpeg` RTSP loopback helper
-- [scripts/verify_all.sh](scripts/verify_all.sh) — 5-scenario test & `ffprobe` validation script
-- [DESIGN.md](DESIGN.md) — Architecture note, keyframe/timing analysis, assumptions, and limitations
+## Files
+
+- [Makefile](Makefile): build rules
+- [src/app.h](src/app.h): shared constants, `App`/`Rec`/`Gop` structs, and function declarations
+- [src/gop_buffer.c](src/gop_buffer.c): GOP-aligned pre-event ring buffer
+- [src/recorder.c](src/recorder.c): clip recording pipeline (`appsrc -> mp4mux`), timestamp shifting, EOS teardown, JSON output
+- [src/events.c](src/events.c): trigger state handling, 10s timer, overlap extension, and 2.5s heartbeat
+- [src/capture.c](src/capture.c): RTSP capture pipeline (`rtspsrc -> x264enc -> tee -> appsink`)
+- [src/main.c](src/main.c): keyboard input watch, Unix signals, `GMainLoop`, and cleanup
+- [scripts/run_rtsp_src.sh](scripts/run_rtsp_src.sh): `mediamtx` + `ffmpeg` RTSP loopback helper
+- [scripts/verify_all.sh](scripts/verify_all.sh): 5-case test and `ffprobe` check script
+- [test_verification.log](test_verification.log): saved test run log, clip timing summaries, and `ffprobe`/JSON checks
+- [test_clips/](test_clips/): sample MP4 clips and JSON timing files from the 5 verification cases
+- [DESIGN.md](DESIGN.md): design notes, keyframe timing, thread locking, and limits

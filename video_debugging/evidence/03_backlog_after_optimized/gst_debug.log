@@ -1,1 +1,1 @@
-0:00:06.249183364 4179176 0x644f84a25360 INFO                   libav :0:: Reinit context to 1280x720, pix_fmt: yuv420p
+0:00:06.356652538   640 0x7e4c48000e70 INFO                   libav :0:: Reinit context to 1280x720, pix_fmt: yuv420p

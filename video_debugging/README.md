@@ -1,22 +1,21 @@
-# Video Corruption and Delay Investigation
+# Video corruption and delay testbed
 
-Small C + GStreamer testbed to reproduce and fix H.264-over-UDP video issues locally:
-- clear video drifting several seconds behind live (receiver processing backlog)
-- blocky / incomplete frames from UDP packet loss (with GOP 150 vs GOP 30 recovery comparison)
+This C and GStreamer testbed reproduces two H.264-over-UDP video problems locally:
+- clear video falling several seconds behind live because of slow receiver work
+- blocky or broken frames caused by UDP packet loss, comparing a 150-frame GOP against a 30-frame GOP
 
-Read [DESIGN.md](DESIGN.md) for the initial analysis, investigation steps, before/after results, and trade-offs.
-
----
+See [DESIGN.md](DESIGN.md) for the full notes, test setup, results, and limits.
 
 ## Requirements
 
-Tested on Ubuntu Linux (CPU-only):
+Tested on Ubuntu Linux (CPU only):
 - `gcc`, `make`, `pkg-config`
 - GStreamer 1.20 (`libgstreamer1.0-dev`, `gstreamer1.0-tools`, `plugins-base`, `plugins-good`, `plugins-bad`, `plugins-ugly`, `libav`)
-- Cairo dev headers (`libcairo2-dev`)
-- `ffmpeg` (only used once to generate the local sample clip)
+- Cairo headers (`libcairo2-dev`)
+- `ffmpeg` (used once to build the sample video)
 
-Install on Ubuntu/Debian:
+Install command on Ubuntu or Debian:
+
 ```bash
 sudo apt-get update && sudo apt-get install -y \
   build-essential pkg-config libgstreamer1.0-dev libcairo2-dev \
@@ -24,9 +23,7 @@ sudo apt-get update && sudo apt-get install -y \
   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav ffmpeg
 ```
 
----
-
-## Build and Run All Tests
+## Build and run all tests
 
 From inside `video_debugging/`:
 
@@ -34,20 +31,17 @@ From inside `video_debugging/`:
 # Build udp_sender and udp_receiver
 make
 
-# Generate 45s 720p@30fps H.264 test file (assets/sample_source.mp4)
-bash scripts/generate_sample_video.sh
-
-# Run all 6 before/after cases and save logs/CSVs/snapshots/MP4s under evidence/
+# Run all 6 test cases (creates assets/sample_source.mp4 from ../3545482-uhd_3840_2160_30fps.mp4 if missing)
+# and saves logs, CSVs, snapshots, and MP4s under evidence/
 bash scripts/run_tests.sh
 ```
 
----
+## Running sender and receiver by hand
 
-## Running Sender and Receiver Manually
+Start `udp_receiver` in terminal 1, then start `udp_sender` in terminal 2. Add `-v` to `udp_receiver` if you want a live video window instead of `fakesink`.
 
-Start `udp_receiver` first in terminal 1, then `udp_sender` in terminal 2. Pass `-v` to `udp_receiver` if you want a live video window instead of headless `fakesink`.
+Clean baseline (no faults):
 
-Baseline (faults disabled):
 ```bash
 # Terminal 1
 ./udp_receiver -p 5000 -d 33 -l 0.0 -w 0 -f none
@@ -56,36 +50,37 @@ Baseline (faults disabled):
 ./udp_sender -i assets/sample_source.mp4 -p 5000 -g 150 -b 2000 -d 30
 ```
 
-Receiver backlog (Before vs After):
+Receiver backlog test:
+
 ```bash
-# Before fix: 45 ms per-frame Cairo OSD work + unbounded queue (delay climbs >14s)
+# Unbounded queue with 45 ms per-frame Cairo work (delay climbs past 14 s)
 ./udp_receiver -p 5000 -d 33 -w 45 -f none -c /tmp/backlog_before.csv
 
-# After fix A: bounded leaky queue after decoder (delay stays ~115 ms)
+# Bounded leaky queue after the decoder (delay stays near 115 ms)
 ./udp_receiver -p 5000 -d 33 -w 45 -f leaky -c /tmp/backlog_leaky.csv
 
-# After fix B: optimized callback (delay ~16 ms, full 30 fps)
+# Fast callback with no artificial sleep (delay around 16 ms, full 30 fps)
 ./udp_receiver -p 5000 -d 33 -w 45 -f optimized -c /tmp/backlog_opt.csv
 ```
 
-Controlled packet loss (GOP 150 vs GOP 30):
+Packet loss test (GOP 150 vs GOP 30):
+
 ```bash
-# Receiver with 2% deterministic RTP loss (seed 42) and libav logs
+# Receiver dropping 2% of RTP packets with seed 42
 GST_DEBUG="libav:4,h264parse:3,rtpjitterbuffer:3" \
   ./udp_receiver -p 5000 -d 33 -l 0.02 -s 42 -o /tmp/snaps -r /tmp/out.mp4
 
-# Sender before (5s GOP)
+# 5-second GOP on the sender
 ./udp_sender -i assets/sample_source.mp4 -p 5000 -g 150 -b 2000 -d 30
 
-# Sender after (1s GOP for faster IDR recovery)
+# 1-second GOP on the sender for faster recovery
 ./udp_sender -i assets/sample_source.mp4 -p 5000 -g 30 -b 2000 -d 30
 ```
 
----
-
-## Equivalent `gst-launch-1.0` Commands
+## Equivalent `gst-launch-1.0` pipelines
 
 Sender:
+
 ```bash
 gst-launch-1.0 -e \
   filesrc location=assets/sample_source.mp4 ! qtdemux ! h264parse ! avdec_h264 ! \
@@ -98,7 +93,8 @@ gst-launch-1.0 -e \
   udpsink host=127.0.0.1 port=5000 sync=false async=false
 ```
 
-Receiver (with `netsim` packet loss and bounded leaky queue):
+Receiver (with 2% packet loss via `netsim` and a leaky queue):
+
 ```bash
 GST_DEBUG="libav:4" gst-launch-1.0 \
   udpsrc port=5000 buffer-size=2097152 \
@@ -109,14 +105,11 @@ GST_DEBUG="libav:4" gst-launch-1.0 \
   videoconvert ! queue max-size-buffers=2 leaky=downstream ! autovideosink sync=false qos=false
 ```
 
----
-
 ## Files
 
-- [Makefile](Makefile) — builds `udp_sender` and `udp_receiver`
-- [src/sender.c](src/sender.c) — live-paced H.264/RTP/UDP sender
-- [src/receiver.c](src/receiver.c) — UDP receiver with fault toggles, fixes, and logging
-- [scripts/generate_sample_video.sh](scripts/generate_sample_video.sh) — generates `assets/sample_source.mp4`
-- [scripts/run_tests.sh](scripts/run_tests.sh) — runs all before/after cases into `evidence/`
-- [DESIGN.md](DESIGN.md) — analysis, investigation plan, results, and trade-offs
-- [evidence/](evidence/) — raw logs, per-second CSVs, PNG snapshots, and recorded MP4s
+- [Makefile](Makefile): builds `udp_sender` and `udp_receiver`
+- [src/sender.c](src/sender.c): live-paced H.264/RTP/UDP sender
+- [src/receiver.c](src/receiver.c): UDP receiver with fault flags, fixes, and per-second logging
+- [scripts/run_tests.sh](scripts/run_tests.sh): prepares `assets/sample_source.mp4` from `../3545482-uhd_3840_2160_30fps.mp4` and runs all 6 test cases into `evidence/`
+- [DESIGN.md](DESIGN.md): investigation notes, test results, and trade-offs
+- [evidence/](evidence/): logs, CSV files, PNG frames, and recorded MP4s

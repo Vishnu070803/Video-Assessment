@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 EVIDENCE_DIR="${ROOT_DIR}/evidence"
+REAL_VIDEO="${ROOT_DIR}/../3545482-uhd_3840_2160_30fps.mp4"
 SOURCE_VIDEO="${ROOT_DIR}/assets/sample_source.mp4"
 
 DURATION=30
@@ -14,7 +15,15 @@ cd "${ROOT_DIR}"
 make
 
 if [[ ! -f "${SOURCE_VIDEO}" ]]; then
-  bash "${SCRIPT_DIR}/generate_sample_video.sh" 45 30
+  if [[ ! -f "${REAL_VIDEO}" ]]; then
+    echo "Missing real input video: ${REAL_VIDEO}" >&2
+    exit 1
+  fi
+  mkdir -p "${ROOT_DIR}/assets"
+  echo "Preparing 45s 720p@30fps source clip from ${REAL_VIDEO}..."
+  ffmpeg -y -hide_banner -loglevel warning -stream_loop -1 -i "${REAL_VIDEO}" -t 45 \
+    -vf "scale=1280:720" -r 30 -c:v libx264 -preset fast -pix_fmt yuv420p -g 30 -bf 0 -b:v 2500k -an \
+    -movflags +faststart "${SOURCE_VIDEO}"
 fi
 
 rm -rf "${EVIDENCE_DIR}"
@@ -86,4 +95,3 @@ run_case "05_loss_gop30" 30 0.02 0 none \
   "-o ${EVIDENCE_DIR}/05_loss_gop30/snapshots -r ${EVIDENCE_DIR}/05_loss_gop30/output_gop30.mp4"
 
 echo "Done. All logs and outputs saved in evidence/."
-

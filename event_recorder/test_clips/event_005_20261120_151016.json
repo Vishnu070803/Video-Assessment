@@ -1,1 +1,0 @@
-{"clip":"./test_clips/event_005_20261120_151016.mp4","reason":"upstream_eos","start":"2026-11-20T15:10:10.643","end":"2026-11-20T15:10:20.596","dur":9.967,"pre":5.900,"pre_shortfall":0.000,"post":4.067,"post_shortfall":5.933,"events":[{"id":5,"trigger":"2026-11-20T15:10:16.565","start_rel":-5.900,"end_rel":4.067}]}

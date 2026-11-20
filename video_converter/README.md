@@ -1,46 +1,55 @@
-# Video Conversion Tool (C11 / GStreamer)
+# Video conversion tool
 
-A minimal, reliable C command-line tool that converts diverse input video containers/codecs into browser-playable **MP4 (`H.264` Main Profile / `YUV 4:2:0` + `AAC` + `faststart`)** while preserving aspect ratio, maintaining A/V sync, handling silent inputs, and reporting live progress.
+A C11 command-line tool built with GStreamer that converts video files into browser-playable MP4 (H.264 Main profile, YUV 4:2:0, AAC audio, faststart) while keeping the original aspect ratio and A/V sync, handling silent videos, and showing progress.
+
+See [DESIGN.md](DESIGN.md) for details on scaling math, browser playback checks, stream copy vs re-encoding, and A/V sync.
 
 ## Features
-- **Browser-Ready MP4**: Outputs `H.264` (`profile=main`, `format=I420`, `PAR 1:1`), `AAC` (`128 kbps` when audio is present), and `mp4mux faststart=true` (`moov` atom placed before `mdat` for instant browser playback/seeking).
-- **Aspect-Ratio Preserving Fit**: Scales proportionally to fit within the requested `WxH` bounding box without stretching or artificial black-bar padding, rounding to even dimensions required by `YUV 4:2:0`.
-- **Audio & Silent Inputs**: Automatically detects audio via `GstDiscoverer`; transcodes audio to AAC preserving presentation timestamps (A/V sync), or omits the audio branch cleanly when input has no audio.
-- **Progress & Safe Error Handling**: Live percentage progress, non-zero exit codes on missing/corrupt/unsupported inputs or bad arguments, and automatic cleanup of partial output files on failure or `Ctrl+C`.
-- **Optional Features Included**:
-  - `--copy`: Stream-copies (remuxes without re-encoding) when the input is already `H.264` (+ `AAC` or silent) and fits inside the requested resolution; otherwise explains why and re-encodes.
-  - `--quality low|medium|high`: Selects `x264enc` CRF (`28` / `23` / `18`) to trade off file size and conversion time.
+
+- Browser-ready MP4 output: Encodes video as H.264 (`profile=main`, `format=I420`, `PAR 1:1`), audio as AAC (`128 kbps` when present), and muxes with `mp4mux faststart=true` so the `moov` header comes before `mdat` for fast browser startup and seeking.
+- Aspect-ratio fit: Scales proportionally inside the target `WxH` box without stretching or adding black bars, rounding width and height to even numbers as required by YUV 4:2:0.
+- Audio and silent clips: Inspects inputs with `GstDiscoverer`, encodes audio to AAC while keeping timestamps aligned for A/V sync, or skips the audio branch completely when the input has no audio.
+- Progress and cleanup: Prints live percentage progress, exits non-zero on missing, unreadable, or invalid inputs, and deletes partial output files on errors or `Ctrl+C`.
+- `--copy`: Remuxes without re-encoding if the input is already H.264 (+ AAC or silent) and fits inside the target `WxH` box; otherwise explains why it cannot stream-copy and re-encodes instead.
+- `--quality low|medium|high`: Sets `x264enc` CRF to `28`, `23`, or `18` to trade off file size against quality.
 
 ## Dependencies (Ubuntu Linux)
+
 - `gcc` (C11), `make`, `pkg-config`
 - `gstreamer-1.0` (>= 1.20), `gstreamer-pbutils-1.0`, `glib-2.0`
 - GStreamer plugins: `gst-plugins-base`, `gst-plugins-good` (`mp4mux`), `gst-plugins-bad` (`h264parse`, `aacparse`), `gst-plugins-ugly` (`x264enc`), `gst-libav` (`avenc_aac`, decoders)
-- Verification tools: `ffmpeg`, `ffprobe`
+- Test tools: `ffmpeg`, `ffprobe`
 
-## Build & Run
+## Build and run
+
 ```bash
 make
 
 # Basic conversion (fits inside 1280x720, medium quality)
 ./video_converter input.webm output.mp4 1280x720
 
-# Optional quality preset
+# Quality preset
 ./video_converter input.webm output_high.mp4 1280x720 --quality high
 
-# Optional stream copy (remuxes if already compliant H.264 + AAC/silent)
+# Stream copy (remuxes if already compliant H.264 + AAC or silent)
 ./video_converter input.mkv output_copy.mp4 1280x720 --copy
 ```
 
-## Automated Verification
-Generates diverse test inputs (WebM VP8+Opus 4:3, silent AVI MPEG-4 16:9, H.264+AAC MKV, corrupt file) and runs error tests, conversion comparisons, quality comparisons, stream-copy tests, and `ffprobe` + `faststart` checks:
+## Automated checks
+
+`verify_all.sh` uses `../3545482-uhd_3840_2160_30fps.mp4` directly and creates format variants from it (WebM VP8+Opus 4:3, silent AVI MPEG-4 16:9, H.264+AAC MP4 and MKV, plus a corrupt text file) to check error exits, conversions, quality presets, stream-copy fallback, and `ffprobe` + `faststart` output:
+
 ```bash
 ./scripts/verify_all.sh
 ```
 
-## Project Layout
-- [Makefile](Makefile) — Build configuration
-- [src/app.h](src/app.h) — Shared structs (`Config`, `MediaInfo`) and prototypes
-- [src/probe.c](src/probe.c) — `GstDiscoverer` inspection, aspect-ratio fit/rounding math, stream-copy check
-- [src/convert.c](src/convert.c) — GStreamer re-encode & stream-copy pipelines, progress polling, error/signal cleanup
-- [src/main.c](src/main.c) — CLI parsing, validation, and before/after comparison table
-- [DESIGN.md](DESIGN.md) — Technical note covering aspect-ratio rounding/padding, browser compatibility, stream copy vs re-encoding, and A/V sync
+## Files
+
+- [Makefile](Makefile): build configuration
+- [src/app.h](src/app.h): shared `Config` and `MediaInfo` structs and declarations
+- [src/probe.c](src/probe.c): `GstDiscoverer` probing, aspect-ratio fit math, and stream-copy check
+- [src/convert.c](src/convert.c): GStreamer re-encode and stream-copy pipelines, progress timer, and cleanup
+- [src/main.c](src/main.c): CLI parsing, checks, and before/after summary table
+- [test_verification.log](test_verification.log): full test output, input/output comparison tables, and `ffprobe`/`faststart` checks
+- [test_inputs/](test_inputs/) and [test_outputs/](test_outputs/): sample inputs derived from `../3545482-uhd_3840_2160_30fps.mp4` and converted MP4 outputs
+- [DESIGN.md](DESIGN.md): design notes on scaling, browser playback, stream copy, and A/V sync

@@ -1,2 +1,2 @@
-[sender] streaming /home/svishnu/Assessment/video_debugging/assets/sample_source.mp4 -> udp://127.0.0.1:5000 (gop=150 bitrate=2000kbps duration=30s)
-[sender] done | frames=923 rtp_pkts=8640 bytes=7852229
+[sender] /src/video_debugging/assets/sample_source.mp4 -> udp://127.0.0.1:5000 (gop=150 bitrate=2000kbps duration=30s)
+[sender] done | rtp_pkts=11620 bytes=7789981
