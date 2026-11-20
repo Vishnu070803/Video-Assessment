@@ -1,41 +1,41 @@
-# Video Systems Assessment
+# Video systems assessment
 
-This repository contains three C11 and GStreamer projects covering event-based RTSP recording, MP4 video conversion, and UDP video corruption and delay debugging.
+This repository holds three C11 and GStreamer projects covering event-based RTSP recording, MP4 video conversion, and UDP video corruption and delay debugging.
 
-All automated checks and sample outputs use the 4K UHD source clip [3545482-uhd_3840_2160_30fps.mp4](3545482-uhd_3840_2160_30fps.mp4) (`3840x2160`, H.264 + AAC, 29.97 fps, 13.31s) directly or via format variants built from it.
+All test runs and sample outputs use [3545482-uhd_3840_2160_30fps.mp4](3545482-uhd_3840_2160_30fps.mp4) (`3840x2160`, H.264 + AAC, 29.97 fps, 13.31s) directly or through format variants made from it.
 
 ## Projects
 
 ### 1. Event-based video recorder (`event_recorder/`)
 
-Continuously reads a live RTSP H.264 stream into a bounded, GOP-aligned ring buffer and saves playable `.mp4` clips covering roughly 5 seconds before and 10 seconds after keyboard triggers, with `EXTEND` overlap handling and clean EOS flushing on source loss.
+`event_recorder` reads a live RTSP H.264 stream into a bounded, GOP-aligned ring buffer and saves playable `.mp4` clips covering about 5 seconds before and 10 seconds after keyboard triggers. It extends active clips on overlapping triggers (`EXTEND`) and flushes EOS if the RTSP source drops mid-recording.
 
 - Setup and usage: [event_recorder/README.md](event_recorder/README.md)
 - Design notes: [event_recorder/DESIGN.md](event_recorder/DESIGN.md)
-- Automated verification: [event_recorder/scripts/verify_all.sh](event_recorder/scripts/verify_all.sh)
+- Test script: [event_recorder/scripts/verify_all.sh](event_recorder/scripts/verify_all.sh)
 - Saved evidence: [event_recorder/test_verification.log](event_recorder/test_verification.log) and [event_recorder/test_clips/](event_recorder/test_clips/)
 
 ### 2. Video conversion tool (`video_converter/`)
 
-Command-line converter that probes inputs with `GstDiscoverer` and writes browser-ready MP4 files (`H.264` Main profile, `I420`, `AAC`, `mp4mux faststart=true`) while preserving aspect ratio without padding, handling silent inputs, supporting `--quality` presets and `--copy` remuxing when eligible, and removing incomplete files on failure.
+`video_converter` probes input files with `GstDiscoverer` and writes browser-ready MP4 files (`H.264` Main profile, `I420`, `AAC`, `mp4mux faststart=true`). It keeps the original aspect ratio without adding black bars, handles silent videos, supports `--quality` presets and `--copy` remuxing when safe, and deletes partial outputs on failure.
 
 - Setup and usage: [video_converter/README.md](video_converter/README.md)
 - Design notes: [video_converter/DESIGN.md](video_converter/DESIGN.md)
-- Automated verification: [video_converter/scripts/verify_all.sh](video_converter/scripts/verify_all.sh)
+- Test script: [video_converter/scripts/verify_all.sh](video_converter/scripts/verify_all.sh)
 - Saved evidence: [video_converter/test_verification.log](video_converter/test_verification.log) and [video_converter/test_outputs/](video_converter/test_outputs/)
 
 ### 3. Video corruption and delay investigation (`video_debugging/`)
 
-Local UDP/RTP sender and receiver testbed built with GStreamer and Cairo to separate and reproduce receiver processing backlogs (fixed with a bounded `leaky=downstream` raw-frame queue and callback optimization) and 2% UDP packet loss (comparing 5-second `gop=150` against 1-second `gop=30` IDR recovery).
+`video_debugging` is a local UDP/RTP sender and receiver testbed built with GStreamer and Cairo. It reproduces receiver processing backlogs (fixed with a bounded `leaky=downstream` raw-frame queue and callback cleanup) and 2% UDP packet loss (comparing 5-second `gop=150` against 1-second `gop=30` IDR recovery).
 
 - Setup and usage: [video_debugging/README.md](video_debugging/README.md)
 - Design notes and results: [video_debugging/DESIGN.md](video_debugging/DESIGN.md)
-- Automated verification: [video_debugging/scripts/run_tests.sh](video_debugging/scripts/run_tests.sh)
+- Test script: [video_debugging/scripts/run_tests.sh](video_debugging/scripts/run_tests.sh)
 - Saved evidence: [video_debugging/evidence/](video_debugging/evidence/)
 
 ## Quick start (Ubuntu Linux)
 
-Install build tools, GStreamer 1.0 plugins, Cairo, and FFmpeg (plus `mediamtx` on `PATH` for `event_recorder` RTSP loopback testing):
+Install the build tools, GStreamer 1.0 plugins, Cairo, and FFmpeg (plus `mediamtx` on `PATH` for `event_recorder` RTSP loopback testing):
 
 ```bash
 sudo apt-get update && sudo apt-get install -y \
@@ -45,7 +45,7 @@ sudo apt-get update && sudo apt-get install -y \
   gstreamer1.0-libav gstreamer1.0-x ffmpeg python3
 ```
 
-Build and run verification for each project:
+Build and run the checks for each project:
 
 ```bash
 # 1. Event recorder
@@ -58,11 +58,8 @@ cd ../video_converter && make && ./scripts/verify_all.sh
 cd ../video_debugging && make && bash scripts/run_tests.sh
 ```
 
-## Development and AI role
+## How this repo was built
 
-All core engineering work in this repository was done by the developer: analyzing the problem scenarios, designing the architectures and GStreamer pipelines, handling edge cases (keyframe alignment, timestamp rebasing, overlap extension, source loss, aspect-ratio rounding, stream-copy safety checks, and backlog vs packet-loss isolation), resolving issues, and writing the technical documentation.
+I analyzed the use cases, designed the system architectures and GStreamer pipelines, worked through the edge cases (keyframe alignment, timestamp rebasing, overlapping triggers, source drops, aspect-ratio rounding, stream-copy checks, and isolating backlog vs packet loss), resolved the bugs, and wrote the original documentation.
 
-AI assistance was used in a limited supporting role:
-- Refactoring and tightening the developer's documentation for clarity and consistency.
-- Restructuring the C source files for better readability and to avoid boilerplate bugs (consistent `goto` resource cleanup, `switch` dispatch, smaller helper functions, and null/bounds guards).
-- Running automated build and edge-case verification across all three test suites in Docker and checking MP4 browser playback in Chrome.
+AI tools were used only to refactor the documentation wording, restructure the C code for readability and fewer boilerplate bugs (such as shared `goto` cleanup paths, `switch` dispatch, smaller helper functions, and null checks), and run the automated Docker and Chrome checks across edge cases.
